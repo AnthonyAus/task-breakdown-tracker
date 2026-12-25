@@ -1,0 +1,35 @@
+# Tasks
+
+## 1. Project scaffold
+
+- [ ] 1.1 Initialise package.json, TypeScript config and build script producing dist/cli.js; add @modelcontextprotocol/sdk
+- [ ] 1.2 Create src/cli.ts exposing the verb form `task-breakdown-tracker mcp [openspec-root]` wired to the SDK stdio server
+
+## 2. Parser and nomination resolver
+
+- [ ] 2.1 Implement the tasks.md parser (## N. groups, - [ ]/[x] N.M items, lenient spacing per openspec conventions) returning {groups[], done, total}
+- [ ] 2.2 Implement nomination resolution: path-if-given → id scan of the default root's openspec/changes/ → typed loud failure enumerating searched locations
+- [ ] 2.3 Add unit tests against fixtures covering healthy, empty/absent tasks.md, unparseable content, archived-id failure
+
+## 3. Server surface
+
+- [ ] 3.1 Implement tool render_progress(change): parse, print summary text plus the mcp-ui marker naming task-progress://view?change=<id>; ensure idempotent re-invocation
+- [ ] 3.2 Implement resource task-progress://view serving the inline widget HTML document
+- [ ] 3.3 Implement tool progress_snapshot(change) returning {done, total, groups[], asOf} JSON
+
+## 4. Widget view
+
+- [ ] 4.1 Build the headline strip (change name, k/n done, updated HH:MM:SS) and per-group CSS progress bars
+- [ ] 4.2 Render the grouped task list with ✓/○ glyphs and first-incomplete highlighting; implement the three display states
+- [ ] 4.3 Add the poll loop (relay tools/call to progress_snapshot, ~5s while visible, paused when hidden) with manual refresh control and as-of updates
+
+## 5. Registration and dogfood smoke test
+
+- [ ] 5.1 Build dist and register the persistent entry in ~/.freehand/config.json with this repo as default root
+- [ ] 5.2 Smoke-mount render_progress against this very change; confirm card, heading counts and Show-in-preview drawer all work
+
+## 6. Convention and end-to-end proof
+
+- [ ] 6.1 Encode the writer-driven re-render convention in this repo's apply/verify guidance
+- [ ] 6.2 End-to-end: flip a task checkbox in this change's tasks.md, verify the workflow re-renders and a visible card's poll reflects the new state within about one interval
+- [ ] 6.3 Confirm openspec validate passes for this change and the archived-history edge renders loudly when nominated post-archive

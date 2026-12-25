@@ -1,0 +1,60 @@
+# Delta Spec: task-progress-tracking
+
+## ADDED Requirements
+
+### Requirement: Render a nominated change's progress as a card
+The system SHALL expose a `render_progress(change)` tool that reads the nominated change's `tasks.md`, prints a human-readable summary followed by a `mcp-ui:` marker naming its view resource, so each invocation mounts a fresh card. The tool SHALL be idempotently re-runnable and SHALL NOT assume a single mount per change.
+
+#### Scenario: Healthy change renders a card
+- **WHEN** `render_progress` is invoked with a nomination resolving to a change whose tasks.md parses
+- **THEN** output ends with a `mcp-ui:` marker whose JSON names the server and a `task-progress://view?change=<id>` URI, and a card mounts showing the change's progress
+
+#### Scenario: Re-render replaces, never corrupts
+- **WHEN** `render_progress` is invoked again for the same change after tasks changed
+- **THEN** a new card mounts with current state while earlier cards remain untouched in history
+
+### Requirement: Resolve nominations without CLI dependencies
+The system SHALL resolve a nomination by explicit path first (any path containing `/openspec/changes/<name>`), else a change id scanned from the registered default root's `openspec/changes/` directory — filesystem only, never shelling out to the openspec CLI at render time. Unknown, archived or missing nominations SHALL produce a loud one-line answer naming what was looked for, with no view mounted.
+
+#### Scenario: Id resolves against the default root
+- **WHEN** the argument is a bare change id present in the default root's changes directory
+- **THEN** that change's directory is used and no other root is consulted
+
+#### Scenario: Archived nomination fails loudly
+- **WHEN** the nominated change is absent from the active changes directory (including archived)
+- **THEN** the tool answers one line stating the nomination and the searched location, and mounts nothing
+
+### Requirement: Parse the canonical tasks grammar
+The system SHALL parse tasks.md as `## N.` group headings with `- [ ] N.M` (or `- [x] N.M`) checkbox items beneath, counting done and total from parsed items only. A tasks.md with zero parseable items in a non-empty file SHALL be reported as unparseable rather than silently empty.
+
+#### Scenario: Groups and counts derive from authored structure
+- **WHEN** tasks.md contains two groups with 2/3 and 1/2 done items
+- **THEN** the card reports `done=3, total=5` with per-group rollups of 2/3 and 1/2
+
+### Requirement: Keep a mounted view live by self-polling
+The system SHALL expose a `progress_snapshot(change)` tool returning `{done, total, groups[], asOf}` JSON, and the mounted view SHALL poll it from its own server over the sandbox-proxy message relay while visible (about every 5 seconds, paused when hidden), with a manual refresh control. The card chrome SHALL always show `k/n done · updated <HH:MM:SS>` so staleness is never silent.
+
+#### Scenario: Poll reflects an edit without remounting
+- **WHEN** a task checkbox flips in tasks.md while a card is visible
+- **THEN** within about one poll interval the visible card's counts, bars and as-of timestamp update in place
+
+### Requirement: Present three honest display states
+The card SHALL render (1) healthy state — headline strip (change name, `k/n done`, as-of), per-group `k/n` progress bars, and the full task list grouped under their headings with ✓/○ glyphs and the first incomplete task highlighted as current; (2) no-tasks-yet — headline plus "no tasks authored yet" for a change whose tasks.md is absent or empty; (3) unparseable — a plain statement plus any derivable counts. All styles and scripts SHALL be inline in the served resource with no external domains.
+
+#### Scenario: Current task is findable at a glance
+- **WHEN** a healthy change has completed leading tasks and pending ones behind
+- **THEN** the first pending task is visually highlighted among its group
+
+### Requirement: Freshness rides the writer
+This repo's apply and verify workflows SHALL re-invoke `render_progress` after any write that flips a task checkbox, so the visible card tracks the agent making progress without any watcher process.
+
+#### Scenario: Progress write refreshes the feed
+- **WHEN** an apply-workflow step marks a task done in tasks.md
+- **THEN** the workflow re-invokes `render_progress`, mounting a card that includes the new state
+
+### Requirement: Register once, serve many projects
+The system SHALL register as one persistent Freehand MCP server launched with a default OpenSpec root argument; per-call nominations (ids and paths) SHALL let that single process serve cards for any project rooted accordingly.
+
+#### Scenario: Cross-project nomination
+- **WHEN** `render_progress` receives an explicit path outside the default root
+- **THEN** the card renders that path's change without re-registration
