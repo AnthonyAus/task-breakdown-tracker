@@ -20,8 +20,17 @@ Three pieces, served over MCP stdio (`src → dist/cli.js`, Node + `@modelcontex
 
 Requires Node 18+ (the MCP SDK floor) and Freehand, which registers MCP servers in `~/.freehand/config.json`.
 
+Straight from GitHub (a `prepare` script builds `dist/cli.js` during install):
+
 ```bash
-git clone <this repo> && cd task-breakdown-tracker
+npm install -g github:AnthonyAus/task-breakdown-tracker
+task-breakdown-tracker mcp   # prints nothing and waits: the server is up, Ctrl-C to stop
+```
+
+Or work from a clone:
+
+```bash
+git clone https://github.com/AnthonyAus/task-breakdown-tracker.git && cd task-breakdown-tracker
 npm install
 npm run build          # emits dist/cli.js
 ```

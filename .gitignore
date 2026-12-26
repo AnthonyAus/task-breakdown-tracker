@@ -1,2 +1,5 @@
 node_modules/
 .test-build/
+
+# build output (recreated by npm run build)
+dist/
