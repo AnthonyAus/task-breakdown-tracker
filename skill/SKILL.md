@@ -34,10 +34,11 @@ Record the root path; every later step uses it as `<project>`.
 
 ### 2. Ensure the server binary exists
 
-Locate the app repo, preferring `/Users/anthonypfrunder/git/task-breakdown-tracker` if present
-(adjust to wherever `task-breakdown-tracker` lives on this machine). Require `dist/cli.js`;
-if missing or stale relative to `src/`, run `npm install && npm run build` there. If the repo
-is absent entirely, stop and tell the operator to clone it first.
+Locate the app repo wherever `task-breakdown-tracker` is cloned on this machine: honour
+`$TASK_BREAKDOWN_TRACKER_REPO` when set, otherwise look in common project directories for a
+directory of that name holding `package.json`. Require `dist/cli.js`; if missing or stale
+relative to `src/`, run `npm install && npm run build` there. If the repo is absent entirely,
+stop and tell the operator to clone it first.
 
 ### 3. Register the persistent server
 
