@@ -57,9 +57,17 @@ Verb form standalone (any MCP host): `task-breakdown-tracker mcp [openspec-root]
 
 ### Enable progress tracking while an agent works your OpenSpec project
 
-Freshness rides the writer: the convention lives as advisory guidance that the OpenSpec workflow
-skills (`openspec-apply-change`, `openspec-archive-change`) are instructed to read and follow.
-To switch it on for the current project, paste this prompt to your agent:
+The quick way: tell your agent **`task-breakdown-tracker init`**. The repo ships an embedded
+skill (`skill/SKILL.md`; install it into your agents' skills directory, e.g.
+`~/.agents/skills/task-breakdown-tracker-init/`) that does the whole wiring for the operator in
+one pass: confirms the project has an OpenSpec root, builds the server if needed, registers the
+persistent entry in `~/.freehand/config.json` with this project as default root, adds the
+durable guidance block to the project's `openspec/config.yaml`, validates it is really parsed,
+and smoke-mounts a card.
+
+Freshness otherwise rides the writer: the convention lives as advisory guidance that the
+OpenSpec workflow skills (`openspec-apply-change`, `openspec-archive-change`) are instructed to
+read and follow. To switch it on by hand, paste this prompt to your agent:
 
 ```text
 Read your openspec-apply-change and openspec-archive-change skills and follow their
