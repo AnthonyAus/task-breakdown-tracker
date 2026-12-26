@@ -1,0 +1,162 @@
+// The widget document served at task-progress://view?change=<id>. All styles and scripts are
+// inline; no external domains. The view stays live by polling its own server over the
+// sandbox-proxy message relay (~5s while visible, paused when hidden) plus a manual refresh.
+const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export function renderWidgetHtml(changeId) {
+    const change = JSON.stringify(changeId);
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${esc(changeId)} · task progress</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 14px 16px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+         background: transparent; color: #e8e8ea; }
+  @media (prefers-color-scheme: light) { body { color: #1c1c22; } }
+  .head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid rgba(128,128,140,.35); padding-bottom: 8px; }
+  .name { font-weight: 700; font-size: 14px; }
+  .counts { font-variant-numeric: tabular-nums; }
+  .stale { opacity: .75; }
+  .refresh { margin-left: auto; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid rgba(128,128,140,.5);
+             background: transparent; color: inherit; border-radius: 6px; padding: 2px 10px; }
+  .group { margin-top: 12px; }
+  .ghead { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .bar { height: 6px; border-radius: 3px; background: rgba(128,128,140,.25); overflow: hidden; margin: 4px 0 6px; }
+  .fill { height: 100%; border-radius: 3px; background: #4c9f70; transition: width .4s ease; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; gap: 8px; padding: 2px 6px; border-radius: 4px; }
+  li .glyph { width: 1em; flex: none; }
+  li.done { opacity: .55; }
+  li.current { background: rgba(76,159,112,.18); outline: 1px solid rgba(76,159,112,.55); }
+  .note { margin-top: 10px; opacity: .8; }
+  .error { margin-top: 10px; color: #d06a6a; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="app">loading…</div>
+<script>
+(() => {
+  const CHANGE = ${change};
+  const app = document.getElementById("app");
+  let snapshot = null;   // latest good snapshot
+  let lastError = null; // last failure text
+  let seq = 0;          // tools/call ids
+
+  const fmtTime = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour12: false });
+  const pct = (d, t) => (t === 0 ? 0 : Math.round((d / t) * 100));
+
+  // --- host handshake (SEP-1865 style, relayed through the sandbox proxy) ---
+  const send = (msg) => window.parent.postMessage(msg, "*");
+  send({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+
+  let pending = null;    // {id, resolve} awaiting a reply
+  const replies = new Map();
+  function callTool(name, args) {
+    return new Promise((resolvePromise) => {
+      const id = ++seq;
+      replies.set(id, resolvePromise);
+      send({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+    });
+  }
+  window.addEventListener("message", (event) => {
+    const msg = event.data;
+    if (!msg || typeof msg !== "object" || msg.id === undefined) return;
+    const done = replies.get(msg.id);
+    if (!done) return;
+    replies.delete(msg.id);
+    done(msg);
+  });
+
+  async function fetchSnapshot() {
+    const reply = await callTool("progress_snapshot", { change: CHANGE });
+    if (reply.error) throw new Error(reply.error.message || "the call failed");
+    const result = reply.result || {};
+    let text = "";
+    if (Array.isArray(result.content)) text = result.content.map((c) => c.text || "").join("");
+    else if (typeof result.text === "string") text = result.text;
+    const snap = JSON.parse(text);
+    if (snap.error) throw new Error(snap.error);
+    return snap;
+  }
+
+  async function poll(manual) {
+    try {
+      const fresh = await fetchSnapshot();
+      snapshot = fresh; lastError = null;
+      draw();
+    } catch (err) {
+      lastError = String(err && err.message || err);
+      draw();
+      if (manual) console.warn("refresh failed", err);
+    }
+  }
+
+  function currentTaskId(groups) {
+    for (const g of groups) for (const t of g.tasks) if (!t.done) return t.id;
+    return null;
+  }
+
+  function draw() {
+    if (!snapshot) {
+      app.innerHTML = '<div class="error">' + (lastError ? escText(lastError) : "waiting for the first snapshot…") + "</div>";
+      reportSize();
+      return;
+    }
+    const s = snapshot;
+    const parts = [];
+    parts.push('<div class="head"><span class="name">' + escText(s.change) + "</span>" +
+      '<span class="counts' + (s.state === "unparseable" ? " stale" : "") + '">' + s.done + "/" + s.total + " done · updated " + fmtTime(s.asOf) + "</span>" +
+      '<button class="refresh" id="manual" title="Fetch a fresh snapshot now">↻ refresh</button></div>');
+
+    if (s.state === "no-tasks-yet") {
+      parts.push('<div class="note">No tasks authored yet — this change has no tasks.md content to show.</div>');
+    } else if (s.state === "unparseable") {
+      parts.push('<div class="note">' + escText(s.note || "tasks.md could not be parsed.") +
+        (s.total > 0 ? " Derivable counts so far: " + s.done + "/" + s.total + "." : "") + "</div>");
+    } else {
+      const cur = currentTaskId(s.groups || []);
+      for (const g of s.groups) {
+        parts.push('<div class="group"><div class="ghead"><span>' + (g.id ? escText(g.id) + ". " : "") + escText(g.title) +
+          '</span><span class="counts">' + g.done + "/" + g.total + "</span></div>" +
+          '<div class="bar"><div class="fill" style="width:' + pct(g.done, g.total) + '%"></div></div><ul>');
+        for (const t of g.tasks) {
+          const cls = t.done ? "done" : (t.id === cur ? "current" : "");
+          parts.push('<li class="' + cls + '"><span class="glyph">' + (t.done ? "✓" : "○") + "</span><span>" +
+            "<b>" + escText(t.id) + "</b> " + escText(t.text) + "</span></li>");
+        }
+        parts.push("</ul></div>");
+      }
+    }
+    if (lastError) parts.push('<div class="error">last refresh failed: ' + escText(lastError) + "</div>");
+    app.innerHTML = parts.join("");
+    const btn = document.getElementById("manual");
+    if (btn) btn.addEventListener("click", () => poll(true));
+    reportSize();
+  }
+
+  function escText(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function reportSize() {
+    requestAnimationFrame(() => {
+      const h = Math.min(document.documentElement.scrollHeight + 2, 600);
+      if (h > 0) send({ jsonrpc: "2.0", method: "ui/notifications/size-changed", params: { height: h } });
+    });
+  }
+
+  // --- liveness: ~5s while visible, paused when hidden ---
+  const INTERVAL_MS = 5000;
+  setInterval(() => { if (document.visibilityState === "visible") poll(false); }, INTERVAL_MS);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") poll(false);
+  });
+
+  poll(false);
+})();
+</script>
+</body>
+</html>`;
+}
