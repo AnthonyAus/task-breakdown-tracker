@@ -57,10 +57,13 @@ Verb form standalone (any MCP host): `task-breakdown-tracker mcp [openspec-root]
 
 ### Enable progress tracking while an agent works your OpenSpec project
 
-The quick way: tell your agent **`task-breakdown-tracker init`**. The repo ships an embedded
-skill (`skill/SKILL.md`; install it into your agents' skills directory, e.g.
-`~/.agents/skills/task-breakdown-tracker-init/`) that does the whole wiring for the operator in
-one pass: confirms the project has an OpenSpec root, builds the server if needed, registers the
+The quick way: tell your agent **`task-breakdown-tracker init`**. The skill is **embedded in the
+server** per the MCP Skills extension (SEP-2640, `io.modelcontextprotocol/skills`): hosts that
+implement it discover the skill through `skills/list` / `skills/get` and fetch its bytes from
+`skill://task-breakdown-tracker-init/SKILL.md`, with a SHA-256 manifest computed from the served
+bytes so guidance can never go stale in someone's home directory. (Hosts without the extension
+can still install `skill/SKILL.md` by hand, e.g. into `~/.agents/skills/`.) The skill does the
+whole wiring for the operator in one pass: confirms the project has an OpenSpec root, builds the server if needed, registers the
 persistent entry in `~/.freehand/config.json` with this project as default root, adds the
 durable guidance block to the project's `openspec/config.yaml`, validates it is really parsed,
 and smoke-mounts a card.

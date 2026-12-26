@@ -10,6 +10,11 @@ metadata:
 
 # task-breakdown-tracker init
 
+This skill is **embedded in the server**: hosts implementing the MCP Skills extension
+(`io.modelcontextprotocol/skills`) discover it via `skills/list` / `skills/get` and fetch these
+bytes from `skill://task-breakdown-tracker-init/SKILL.md` — no home-directory copy needed. The
+manifest is computed from the served bytes themselves, so they can never disagree.
+
 Set up, for the project rooted at the current working directory, everything needed for OpenSpec
 task progress to render as live Freehand cards and stay fresh while an agent works:
 

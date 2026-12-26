@@ -2,6 +2,7 @@
 // lenient about spacing per openspec conventions. Conservative by design: counts what it can
 // parse, says plainly what it cannot.
 const GROUP_RE = /^##\s+(\d+)\.\s*(.*)$/;
+const HEADING_COMMENT_TITLE_RE = /<!--\s*(.+?)\s*-->/;
 const ITEM_RE = /^\s*[-*]\s*\[\s?([ xX])\s?\]\s*(?:\*\*)?(\d+\.\d+)(?:\*\*)?[.)]?\s*(.*)$/;
 const COMMENT_RE = /<!--[\s\S]*?-->/g;
 function stripComments(line) {
@@ -18,9 +19,13 @@ export function parseTasksMarkdown(content) {
         const groupMatch = GROUP_RE.exec(rawLine);
         if (groupMatch) {
             sawHeading = true;
+            const plainTitle = stripComments(groupMatch[2]);
+            // openspec authors group names inside the placeholder comment; use it when the visible title is empty.
+            const commentMatch = HEADING_COMMENT_TITLE_RE.exec(groupMatch[2]);
+            const commentTitle = commentMatch ? commentMatch[1].trim() : "";
             current = {
                 id: groupMatch[1],
-                title: stripComments(groupMatch[2]) || `Group ${groupMatch[1]}`,
+                title: plainTitle || commentTitle || `Group ${groupMatch[1]}`,
                 done: 0,
                 total: 0,
                 tasks: [],

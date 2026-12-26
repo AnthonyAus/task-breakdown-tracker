@@ -1,8 +1,18 @@
 // The three-piece surface: tool render_progress(change), resource task-progress://view?change=<id>,
 // and tool progress_snapshot(change). Registered on an stdio transport by cli.ts.
 
+import { z } from "zod";
 import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import {
+  CACHE_SCOPE,
+  SKILLS_EXTENSION,
+  SKILL_MD_URI,
+  SKILL_ROOT,
+  TTL_MS,
+  loadSkillFile,
+  skillEntry,
+} from "./skill.js";
 import {
   CallToolRequestSchema,
   ListResourceTemplatesRequestSchema,
@@ -19,8 +29,52 @@ const VIEW_SCHEME = "task-progress://";
 export function createServer(defaultRoot: string): Server {
   const server = new Server(
     { name: SERVER_NAME, version: "0.1.0" },
-    { capabilities: { tools: {}, resources: {} } },
+    {
+      // The Skills extension is declared alongside the resources capability, which the
+      // specification requires both of. A client issues skills/list and skills/get only after
+      // observing it. Every directory in the served namespace is supported, which the
+      // specification requires when directoryRead is true.
+      capabilities: {
+        tools: {},
+        resources: {},
+        extensions: { [SKILLS_EXTENSION]: { directoryRead: true } },
+      },
+    },
   );
+
+  // --- The embedded skill, per SEP-2640 ---------------------------------------------------
+  // The request shapes are ours rather than the SDK's, so they are written here; lenient on
+  // purpose, because a client may send metadata we never look at.
+  const SkillsListRequest = z.looseObject({
+    method: z.literal("skills/list"),
+    params: z.looseObject({ cursor: z.string().optional() }).optional(),
+  });
+  const SkillsGetRequest = z.looseObject({
+    method: z.literal("skills/get"),
+    params: z.looseObject({ uri: z.string().optional() }).nullish(),
+  });
+
+  server.setRequestHandler(SkillsListRequest, () => {
+    const file = loadSkillFile();
+    return {
+      resultType: "complete" as const,
+      skills: file ? [skillEntry(file)] : [],
+      ttlMs: TTL_MS,
+      cacheScope: CACHE_SCOPE,
+    };
+  });
+
+  server.setRequestHandler(SkillsGetRequest, (request) => {
+    const params = ((request.params ?? {}) as { uri?: string });
+    const file = loadSkillFile();
+    const entry = file ? skillEntry(file) : null;
+    // An unknown URI is Invalid params and stops loading: a host that guessed its way to a skill
+    // would be loading something nobody served.
+    if (!entry || params.uri !== entry.uri) {
+      throw new McpError(ErrorCode.InvalidParams, `No skill is served at ${params.uri ?? "(no uri given)"}`);
+    }
+    return { resultType: "complete" as const, skill: entry, ttlMs: TTL_MS, cacheScope: CACHE_SCOPE };
+  });
 
   const changeArgSchema = {
     type: "object",
@@ -104,6 +158,14 @@ export function createServer(defaultRoot: string): Server {
 
   server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
     const uri = String(request.params.uri ?? "");
+    // The skill's own bytes ride the same primitive the extension reuses.
+    if (uri.startsWith(SKILL_ROOT + "/")) {
+      const file = loadSkillFile();
+      if (!file || file.uri !== uri) {
+        throw new McpError(ErrorCode.InvalidParams, `No skill file is served at ${JSON.stringify(uri)}.`);
+      }
+      return { contents: [{ uri: file.uri, mimeType: file.mimeType, text: file.text }] };
+    }
     if (!uri.startsWith(VIEW_SCHEME)) {
       throw new McpError(ErrorCode.InvalidParams, `Unknown resource ${JSON.stringify(uri)}.`);
     }
