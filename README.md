@@ -55,6 +55,40 @@ freehand mcp call task-breakdown-tracker render_progress '{"change":"/path/to/re
 
 Verb form standalone (any MCP host): `task-breakdown-tracker mcp [openspec-root]` — the optional root is where bare change ids resolve.
 
+### Enable progress tracking while an agent works your OpenSpec project
+
+Freshness rides the writer: the convention lives as advisory guidance that the OpenSpec workflow
+skills (`openspec-apply-change`, `openspec-archive-change`) are instructed to read and follow.
+To switch it on for the current project, paste this prompt to your agent:
+
+```text
+Read your openspec-apply-change and openspec-archive-change skills and follow their
+operation guidance. This project registers the task-breakdown-tracker MCP server: after any
+write that flips a task checkbox in tasks.md, re-invoke
+
+  freehand mcp call task-breakdown-tracker render_progress '{"change":"<the change being worked>"}'
+
+so the visible progress card tracks the work. Mounted cards poll progress_snapshot themselves;
+the re-render mounts a fresh card and leaves earlier ones as history. If this project has no
+openspec/config.yaml operations guidance yet, offer to add the block below to it.
+```
+
+For durability across sessions, encode the same convention in the project's
+`openspec/config.yaml` (this repo ships exactly such a block — see its `operations:` section);
+the CLI then surfaces it to every apply/archive run as `operationGuidance` automatically,
+with no prompt needed:
+
+```yaml
+operations:
+  apply:
+    guidance:
+      - >-
+        Dogfood convention: after any write that flips a task checkbox in tasks.md,
+        re-invoke the tracker so the visible card tracks progress — run
+        freehand mcp call task-breakdown-tracker render_progress
+        '{"change":"<change-id>"}'. Mounted views poll progress_snapshot themselves.
+```
+
 ## Development
 
 ```bash
