@@ -1,4 +1,4 @@
-// The three-piece surface: tool render_progress(change), resource task-progress://view?change=<id>,
+// The three-piece surface: tool render_progress(change), the view resource ui://task-breakdown-tracker/view.html,
 // and tool progress_snapshot(change). Registered on an stdio transport by cli.ts.
 
 import { z } from "zod";
@@ -22,9 +22,15 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { resolveAndSnapshot } from "./snapshot.js";
 import { renderWidgetHtml } from "./widget.js";
+import {
+  APPS_EXTENSION,
+  VIEW_MIME,
+  VIEW_URI,
+  appsExtensionDeclaration,
+  viewMeta,
+} from "./apps.js";
 
 const SERVER_NAME = "task-breakdown-tracker";
-const VIEW_SCHEME = "task-progress://";
 
 export function createServer(defaultRoot: string): Server {
   const server = new Server(
@@ -33,11 +39,15 @@ export function createServer(defaultRoot: string): Server {
       // The Skills extension is declared alongside the resources capability, which the
       // specification requires both of. A client issues skills/list and skills/get only after
       // observing it. Every directory in the served namespace is supported, which the
-      // specification requires when directoryRead is true.
+      // specification requires when directoryRead is true. The apps extension sits beside it for
+      // the same reason: we serve a view, so a host is told rather than left to infer it.
       capabilities: {
         tools: {},
         resources: {},
-        extensions: { [SKILLS_EXTENSION]: { directoryRead: true } },
+        extensions: {
+          [SKILLS_EXTENSION]: { directoryRead: true },
+          [APPS_EXTENSION]: appsExtensionDeclaration(),
+        },
       },
     },
   );
@@ -81,7 +91,7 @@ export function createServer(defaultRoot: string): Server {
     properties: {
       change: {
         type: "string",
-        description: "A change id resolved against the default OpenSpec root, or any path containing /openspec/changes/<name>.",
+        description: "Any path containing /openspec/changes/<name>, or a change id when a default OpenSpec root is registered — with none registered, a bare id is refused and a path is needed.",
       },
     },
     required: ["change"],
@@ -93,6 +103,9 @@ export function createServer(defaultRoot: string): Server {
         name: "render_progress",
         description: "Render a nominated OpenSpec change's task progress as a live card: summary text plus the view marker. Idempotently re-runnable — every invocation mounts a fresh card.",
         inputSchema: changeArgSchema,
+        // The one field a picker reads to decide this tool has a view. Without it the tool is
+        // invisible as a card however good the document behind the URI is.
+        _meta: viewMeta(),
       },
       {
         name: "progress_snapshot",
@@ -122,10 +135,15 @@ export function createServer(defaultRoot: string): Server {
       lines.push(`tasks.md: ${s.tasksPath}`);
       lines.push(`mcp-ui: ${JSON.stringify({
         server: SERVER_NAME,
-        uri: `${VIEW_SCHEME}view?change=${encodeURIComponent(s.change)}`,
+        uri: VIEW_URI,
         tool: "Task progress",
       })}`);
-      return { content: [{ type: "text", text: lines.join("\n") }] };
+      return {
+        content: [{ type: "text", text: lines.join("\n") }],
+        // The same snapshot the view would poll for, so a host that relays the mounting call's
+        // result gives the card something to paint before its first poll lands.
+        structuredContent: s as unknown as Record<string, never>,
+      };
     }
 
     if (name === "progress_snapshot") {
@@ -143,18 +161,19 @@ export function createServer(defaultRoot: string): Server {
     throw new McpError(ErrorCode.MethodNotFound, `Unknown tool ${JSON.stringify(name)}.`);
   });
 
-  server.setRequestHandler(ListResourcesRequestSchema, async () => ({ resources: [] }));
-
-  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
-    resourceTemplates: [
+  // One fixed document, so it is a resource rather than a template: the change is not in the URI.
+  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+    resources: [
       {
-        uriTemplate: `${VIEW_SCHEME}view?change={change}`,
+        uri: VIEW_URI,
         name: "Task progress view",
         description: "Inline widget document showing a nominated change's live task progress.",
-        mimeType: "text/html",
+        mimeType: VIEW_MIME,
       },
     ],
   }));
+
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({ resourceTemplates: [] }));
 
   server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
     const uri = String(request.params.uri ?? "");
@@ -166,26 +185,13 @@ export function createServer(defaultRoot: string): Server {
       }
       return { contents: [{ uri: file.uri, mimeType: file.mimeType, text: file.text }] };
     }
-    if (!uri.startsWith(VIEW_SCHEME)) {
+    // The view is one parameterless document. The change it shows arrives from the mounting call,
+    // not from the URI, so nothing is resolved here.
+    if (uri !== VIEW_URI) {
       throw new McpError(ErrorCode.InvalidParams, `Unknown resource ${JSON.stringify(uri)}.`);
     }
-    let query: URLSearchParams;
-    try {
-      query = new URL(uri.replace(VIEW_SCHEME, "http://x/")).searchParams;
-    } catch {
-      throw new McpError(ErrorCode.InvalidParams, `Malformed view URI ${JSON.stringify(uri)}.`);
-    }
-    const change = query.get("change") ?? "";
-    const resolved = resolveAndSnapshot(change, defaultRoot);
-    if (!resolved.ok) {
-      throw new McpError(ErrorCode.InvalidParams, resolved.message);
-    }
     return {
-      contents: [{
-        uri,
-        mimeType: "text/html",
-        text: renderWidgetHtml(resolved.snapshot.change),
-      }],
+      contents: [{ uri, mimeType: VIEW_MIME, text: renderWidgetHtml() }],
     };
   });
 

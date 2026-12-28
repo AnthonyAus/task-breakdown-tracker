@@ -27,6 +27,27 @@ describe("nomination resolution", () => {
     assert.equal(res.nomination.id, "live-change");
   });
 
+  it("refuses a bare id when no default root is registered, and asks for a path", () => {
+    // The server is often registered with no root at all. Inventing one from the working
+    // directory would resolve ids against whatever folder the host launched it in.
+    for (const none of ["", "   "]) {
+      const res = nominate("live-change", none);
+      assert.equal(res.ok, false);
+      if (res.ok) continue;
+      assert.match(res.message, /no default root is registered/);
+      assert.match(res.message, /\/openspec\/changes\/<name>/, "it says what to pass instead");
+      assert.doesNotMatch(res.message, /searched/, "it names no directory it never looked in");
+    }
+  });
+
+  it("still resolves an explicit path when no default root is registered", () => {
+    const deep = join(rootFixture, "openspec", "changes", "live-change");
+    const res = nominate(deep, "");
+    assert.equal(res.ok, true);
+    if (!res.ok) return;
+    assert.equal(res.nomination.via, "path");
+  });
+
   it("fails loudly for an archived id, naming where it looked", () => {
     const res = nominate("old-change", rootFixture);
     assert.equal(res.ok, false);

@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Verb form: task-breakdown-tracker mcp [openspec-root]
-// One persistent process serves nominations across projects; the optional argument is the
-// default OpenSpec root that bare change ids resolve against.
+// One persistent process serves nominations across projects. The optional argument is the default
+// OpenSpec root that bare change ids resolve against; with no argument there is no default root at
+// all, and a bare change id answers that a path is needed rather than resolving against wherever
+// the host happened to start the process. A directory nobody nominated is not a root.
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createServer } from "./server.js";
@@ -13,7 +15,7 @@ if (verb !== "mcp") {
   process.exit(2);
 }
 
-const defaultRoot = rootArg ? rootArg : process.cwd();
+const defaultRoot = rootArg ?? "";
 
 async function main(): Promise<void> {
   const server = createServer(defaultRoot);

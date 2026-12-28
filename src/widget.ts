@@ -1,19 +1,23 @@
-// The widget document served at task-progress://view?change=<id>. All styles and scripts are
-// inline; no external domains. The view stays live by polling its own server over the
-// sandbox-proxy message relay (~5s while visible, paused when hidden) plus a manual refresh.
+// The widget document served at ui://task-breakdown-tracker/view.html. All styles and scripts are
+// inline; no external domains. The document is parameterless — one document, any change — so the
+// nominated change arrives from the host as the mounting call's arguments and the view stays live
+// by polling its own server over the sandbox-proxy message relay (~5s while visible, paused when
+// hidden) plus a manual refresh.
 
-import type { Snapshot } from "./snapshot.js";
+export const WAITING_TEXT = "waiting for the host to name a change…";
+export const HINT_AFTER_MS = 20000;
 
 const esc = (s: string): string =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export function renderWidgetHtml(changeId: string): string {
-  const change = JSON.stringify(changeId);
+export function renderWidgetHtml(): string {
+  const waiting = esc(WAITING_TEXT);
+  const hintAfter = HINT_AFTER_MS;
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>${esc(changeId)} · task progress</title>
+<title>task progress</title>
 <style>
   :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
@@ -40,14 +44,17 @@ export function renderWidgetHtml(changeId: string): string {
 </style>
 </head>
 <body>
-<div id="app">loading…</div>
+<div id="app">${waiting}</div>
 <script>
 (() => {
-  const CHANGE = ${change};
   const app = document.getElementById("app");
   let snapshot = null;   // latest good snapshot
   let lastError = null; // last failure text
   let seq = 0;          // tools/call ids
+  let change = null;    // the nominated change, spoken by the host when this card mounted
+  let namedLate = false; // true once we have waited long enough to suspect none is coming
+  const HINT = ${JSON.stringify(WAITING_TEXT)};
+  const HINT_LATE = ${JSON.stringify("A card opened by hand rather than by a call is told nothing: re-run render_progress and the change arrives with it.")};
 
   const fmtTime = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour12: false });
   const pct = (d, t) => (t === 0 ? 0 : Math.round((d / t) * 100));
@@ -65,17 +72,45 @@ export function renderWidgetHtml(changeId: string): string {
       send({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
     });
   }
+  // The change is told once, whether or not anyone is ready to hear it, so the listener goes up
+  // before the page has finished building rather than after: a card that started listening late
+  // would sit on the waiting line forever.
   window.addEventListener("message", (event) => {
     const msg = event.data;
-    if (!msg || typeof msg !== "object" || msg.id === undefined) return;
+    if (!msg || typeof msg !== "object") return;
+    if (msg.method === "ui/notifications/tool-input") {
+      const said = (msg.params || {}).arguments;
+      if (said && typeof said === "object") adoptChange(said.change);
+      return;
+    }
+    // A host that relays the mounting call's result may carry the snapshot itself; it is the same
+    // contract as a poll, so it is accepted as one rather than drawn on its own terms.
+    if (msg.method === "ui/notifications/tool-result") {
+      const carried = ((msg.params || {}).result || {}).structuredContent;
+      if (carried && typeof carried === "object") {
+        adoptChange(carried.change);
+        if (Array.isArray(carried.groups) && typeof carried.done === "number") {
+          snapshot = carried; lastError = null; draw();
+        }
+      }
+      return;
+    }
+    if (msg.id === undefined) return;
     const done = replies.get(msg.id);
     if (!done) return;
     replies.delete(msg.id);
     done(msg);
   });
 
+  function adoptChange(candidate) {
+    if (typeof candidate !== "string" || candidate.trim() === "") return;
+    if (change === candidate) return;
+    change = candidate;
+    poll(false);
+  }
+
   async function fetchSnapshot() {
-    const reply = await callTool("progress_snapshot", { change: CHANGE });
+    const reply = await callTool("progress_snapshot", { change });
     if (reply.error) throw new Error(reply.error.message || "the call failed");
     const result = reply.result || {};
     let text = "";
@@ -87,6 +122,7 @@ export function renderWidgetHtml(changeId: string): string {
   }
 
   async function poll(manual) {
+    if (!change) return;   // nothing nominated yet: the waiting line stays up
     try {
       const fresh = await fetchSnapshot();
       snapshot = fresh; lastError = null;
@@ -105,7 +141,8 @@ export function renderWidgetHtml(changeId: string): string {
 
   function draw() {
     if (!snapshot) {
-      app.innerHTML = '<div class="error">' + (lastError ? escText(lastError) : "waiting for the first snapshot…") + "</div>";
+      const held = lastError ? escText(lastError) : escText(HINT) + (namedLate ? ' <span class="stale">' + escText(HINT_LATE) + "</span>" : "");
+      app.innerHTML = '<div class="error">' + held + "</div>";
       reportSize();
       return;
     }
@@ -158,6 +195,9 @@ export function renderWidgetHtml(changeId: string): string {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") poll(false);
   });
+
+  // A card that was never told a change says so in plain words rather than spinning quietly.
+  setTimeout(() => { namedLate = change === null; if (!snapshot) draw(); }, ${hintAfter});
 
   poll(false);
 })();

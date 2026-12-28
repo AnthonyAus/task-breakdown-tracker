@@ -1,5 +1,6 @@
 // Nomination resolution: path-if-given -> change id scanned from the default root's
-// openspec/changes/ directory. Filesystem only; never shells out to the openspec CLI.
+// openspec/changes/ directory. Filesystem only; never shells out to the openspec CLI. An empty
+// default root means none is registered: bare ids are refused with a request for a path.
 
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -54,7 +55,16 @@ export function nominate(changeArg: string, defaultRoot: string): Resolution {
     return { ok: true, nomination: makeNomination(id, resolved, "path") };
   }
 
-  // 2. Bare id: scan the default root's active changes directory.
+  // 2. Bare id with no root registered: say so and ask for a path. Guessing a root from the
+  // working directory would resolve ids against whatever folder the host launched us in.
+  if (defaultRoot.trim() === "") {
+    return {
+      ok: false,
+      message: `task-breakdown-tracker: no default root is registered, so the bare change id ${JSON.stringify(nomination)} cannot be resolved — pass a path containing /openspec/changes/<name>, or register the server with an OpenSpec root argument.`,
+    };
+  }
+
+  // 3. Bare id: scan the default root's active changes directory.
   const root = resolve(defaultRoot);
   const changesDir = join(root, "openspec", "changes");
   if (!isDir(changesDir)) {

@@ -10,11 +10,12 @@
 - [x] 2.1 Implement the tasks.md parser (## N. groups, - [ ]/[x] N.M items, lenient spacing per openspec conventions) returning {groups[], done, total}
 - [x] 2.2 Implement nomination resolution: path-if-given → id scan of the default root's openspec/changes/ → typed loud failure enumerating searched locations
 - [x] 2.3 Add unit tests against fixtures covering healthy, empty/absent tasks.md, unparseable content, archived-id failure
+- [x] 2.4 No root argument means no root: a bare id is refused with a request for a path, never resolved against the working directory
 
 ## 3. Server surface
 
-- [x] 3.1 Implement tool render_progress(change): parse, print summary text plus the mcp-ui marker naming task-progress://view?change=<id>; ensure idempotent re-invocation
-- [x] 3.2 Implement resource task-progress://view serving the inline widget HTML document
+- [x] 3.1 Implement tool render_progress(change): parse, print summary text plus the mcp-ui marker naming the view; ensure idempotent re-invocation
+- [x] 3.2 Implement the view resource serving the inline widget HTML document
 - [x] 3.3 Implement tool progress_snapshot(change) returning {done, total, groups[], asOf} JSON
 
 ## 4. Widget view
@@ -33,3 +34,11 @@
 - [x] 6.1 Encode the writer-driven re-render convention in this repo's apply/verify guidance
 - [x] 6.2 End-to-end: flip a task checkbox in this change's tasks.md, verify the workflow re-renders and a visible card's poll reflects the new state within about one interval
 - [x] 6.3 Confirm openspec validate passes for this change and the archived-history edge renders loudly when nominated post-archive
+
+## 7. App surface (MCP Apps declarations)
+
+- [x] 7.1 Declare the `io.modelcontextprotocol/ui` extension beside the Skills extension in server capabilities
+- [x] 7.2 Name the view in render_progress's `_meta.ui.resourceUri` — the one field a picker reads — and retire the query-string `task-progress://` scheme
+- [x] 7.3 Serve `ui://task-breakdown-tracker/view.html` from resources/read as `text/html;profile=mcp-app`, listed as a plain resource rather than a template
+- [x] 7.4 Take the change from the mounting call (`ui/notifications/tool-input`) instead of baking it into the document, keeping the poll loop unchanged
+- [x] 7.5 Pin all of the above with tests over a real MCP handshake (app-surface suite)

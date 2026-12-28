@@ -3,15 +3,33 @@
 ## ADDED Requirements
 
 ### Requirement: Render a nominated change's progress as a card
-The system SHALL expose a `render_progress(change)` tool that reads the nominated change's `tasks.md`, prints a human-readable summary followed by a `mcp-ui:` marker naming its view resource, so each invocation mounts a fresh card. The tool SHALL be idempotently re-runnable and SHALL NOT assume a single mount per change.
+The system SHALL expose a `render_progress(change)` tool that reads the nominated change's `tasks.md`, prints a human-readable summary followed by a `mcp-ui:` marker naming its view resource, and SHALL name the same view in the tool listing's `_meta.ui.resourceUri`, which is what a picker reads to see the tool as a card. Each invocation mounts a fresh card. The tool SHALL be idempotently re-runnable and SHALL NOT assume a single mount per change.
 
 #### Scenario: Healthy change renders a card
 - **WHEN** `render_progress` is invoked with a nomination resolving to a change whose tasks.md parses
-- **THEN** output ends with a `mcp-ui:` marker whose JSON names the server and a `task-progress://view?change=<id>` URI, and a card mounts showing the change's progress
+- **THEN** output ends with a `mcp-ui:` marker whose JSON names the server and the `ui://task-breakdown-tracker/view.html` URI that the listing's `_meta.ui.resourceUri` also names, and a card mounts showing the change's progress
 
 #### Scenario: Re-render replaces, never corrupts
 - **WHEN** `render_progress` is invoked again for the same change after tasks changed
 - **THEN** a new card mounts with current state while earlier cards remain untouched in history
+
+### Requirement: Declare and serve the app surface
+The server SHALL declare the `io.modelcontextprotocol/ui` app extension alongside the Skills extension, and SHALL serve the view it names as `text/html;profile=mcp-app` from a fixed `ui://` resource URI that carries no parameters. The view SHALL be listed as a resource rather than a resource template.
+
+#### Scenario: A host is told, not left to infer
+- **WHEN** a client inspects the server's capabilities and the tool listing
+- **THEN** the apps extension is present and `render_progress` names the `ui://` view in `_meta.ui.resourceUri`
+
+#### Scenario: The document is an app, not a page
+- **WHEN** the named resource is read
+- **THEN** it is served with the `text/html;profile=mcp-app` mime type and its bytes name no change
+
+### Requirement: Take the nomination from the mounting call
+The mounted view SHALL learn which change to show from the mounting call's arguments rather than from its resource URI, and SHALL say plainly that it is waiting when no change has been named.
+
+#### Scenario: A card told nothing says so
+- **WHEN** the view mounts and the host never names a change
+- **THEN** it shows a plain waiting line rather than spinning, and issues no snapshot call
 
 ### Requirement: Resolve nominations without CLI dependencies
 The system SHALL resolve a nomination by explicit path first (any path containing `/openspec/changes/<name>`), else a change id scanned from the registered default root's `openspec/changes/` directory — filesystem only, never shelling out to the openspec CLI at render time. Unknown, archived or missing nominations SHALL produce a loud one-line answer naming what was looked for, with no view mounted.
@@ -23,6 +41,17 @@ The system SHALL resolve a nomination by explicit path first (any path containin
 #### Scenario: Archived nomination fails loudly
 - **WHEN** the nominated change is absent from the active changes directory (including archived)
 - **THEN** the tool answers one line stating the nomination and the searched location, and mounts nothing
+
+### Requirement: Refuse a bare id when no root is registered
+With no OpenSpec root argument registered the system SHALL NOT invent a root from the working directory: a bare change id SHALL be refused with an answer stating that no default root is registered and asking for a path, while an explicit path SHALL still resolve.
+
+#### Scenario: No root registered, bare id given
+- **WHEN** the server was registered with no OpenSpec root argument and a bare change id is nominated
+- **THEN** the answer states that no default root is registered and asks for a path, naming no directory it never searched
+
+#### Scenario: No root registered, path given
+- **WHEN** the same registration receives an explicit path containing `/openspec/changes/<name>`
+- **THEN** that change's tasks.md is read and the card renders normally
 
 ### Requirement: Parse the canonical tasks grammar
 The system SHALL parse tasks.md as `## N.` group headings with `- [ ] N.M` (or `- [x] N.M`) checkbox items beneath, counting done and total from parsed items only. A tasks.md with zero parseable items in a non-empty file SHALL be reported as unparseable rather than silently empty.
@@ -53,7 +82,7 @@ This repo's apply and verify workflows SHALL re-invoke `render_progress` after a
 - **THEN** the workflow re-invokes `render_progress`, mounting a card that includes the new state
 
 ### Requirement: Register once, serve many projects
-The system SHALL register as one persistent Freehand MCP server launched with a default OpenSpec root argument; per-call nominations (ids and paths) SHALL let that single process serve cards for any project rooted accordingly.
+The system SHALL register as one persistent Freehand MCP server, launched either with a default OpenSpec root argument or without one; per-call nominations (ids and paths) SHALL let that single process serve cards for any project accordingly.
 
 #### Scenario: Cross-project nomination
 - **WHEN** `render_progress` receives an explicit path outside the default root

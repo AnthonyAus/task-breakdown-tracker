@@ -58,6 +58,11 @@ refresh the entry — the default root argument is `<project>`:
 If an entry already exists with the same args, leave it alone. Tell the operator a Freehand
 restart or new session picks it up.
 
+The root argument is optional. Drop it and the server has no root: it will not fall back to the
+directory Freehand launched it in, a bare change id answers that no default root is registered,
+and every nomination must be a path containing `/openspec/changes/<name>`. Ask the operator
+which they want rather than assuming.
+
 ### 4. Encode the dogfood convention in the project
 
 In `<project>/openspec/config.yaml`, add (only if no `operations:` block covering this exists):
@@ -93,7 +98,7 @@ against the loud-failure path instead) and run:
 freehand mcp call task-breakdown-tracker render_progress '{"change":"<id>"}'
 ```
 
-Confirm the output ends with an `mcp-ui:` marker naming `task-progress://view?change=<id>` and a
+Confirm the output ends with an `mcp-ui:` marker naming `ui://task-breakdown-tracker/view.html` and a
 card appears. A non-marker answer means the daemon has not picked up the registration yet —
 say so rather than retrying blindly.
 

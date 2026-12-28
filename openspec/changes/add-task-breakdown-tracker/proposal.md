@@ -6,7 +6,7 @@ When an agent works an OpenSpec change, progress lives in `tasks.md` checkbox li
 
 ## What Changes
 
-- New MCP app server (`task-breakdown-tracker`, Node/TypeScript, `src → dist/cli.js`) exposing exactly three pieces: tool `render_progress(change)`, resource `task-progress://view?change=<id>` serving the inline widget HTML, and tool `progress_snapshot(change)` returning `{done, total, groups[], asOf}` JSON.
+- New MCP app server (`task-breakdown-tracker`, Node/TypeScript, `src → dist/cli.js`) exposing exactly three pieces: tool `render_progress(change)`, resource `ui://task-breakdown-tracker/view.html` serving the inline widget HTML as `text/html;profile=mcp-app`, and tool `progress_snapshot(change)` returning `{done, total, groups[], asOf}` JSON.
 - Hybrid freshness: `render_progress` is idempotently re-runnable (every run mints a fresh card; stale history cards stay as history) and the mounted view self-refreshes by polling its own server over the sandbox proxy relay while visible (~5s cadence, paused when hidden, manual refresh escape hatch).
 - Staleness contract: the card chrome always shows `k/n done · updated HH:MM:SS`; no silent staleness.
 - Three display states — healthy / no-tasks-yet / unparseable-tasks.md — plus loud one-line failure (no card mounted) for unknown, archived or missing nominations.
