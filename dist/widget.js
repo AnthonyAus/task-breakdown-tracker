@@ -54,6 +54,7 @@ export function renderWidgetHtml() {
   let lastError = null; // last failure text
   let seq = 0;          // tools/call ids
   let change = null;    // the nominated change, spoken by the host when this card mounted
+  let folder = null;    // the folder that change was nominated in, so every poll resolves it there
   let namedLate = false; // true once we have waited long enough to suspect none is coming
   // A group the person has opened or shut for themselves. A completed group folds away on its own,
   // but the poll redraws every five seconds and must not undo a decision the person made.
@@ -85,7 +86,10 @@ export function renderWidgetHtml() {
     if (!msg || typeof msg !== "object") return;
     if (msg.method === "ui/notifications/tool-input") {
       const said = (msg.params || {}).arguments;
-      if (said && typeof said === "object") adoptChange(said.change);
+      if (said && typeof said === "object") {
+        adoptFolder(said.folder);            // first: a poll that outran the folder would read another repository
+        adoptChange(said.change);
+      }
       return;
     }
     // A host that relays the mounting call's result may carry the snapshot itself; it is the same
@@ -107,6 +111,11 @@ export function renderWidgetHtml() {
     done(msg);
   });
 
+  function adoptFolder(candidate) {
+    if (typeof candidate !== "string" || candidate.trim() === "") return;
+    folder = candidate;
+  }
+
   function adoptChange(candidate) {
     if (typeof candidate !== "string" || candidate.trim() === "") return;
     if (change === candidate) return;
@@ -115,7 +124,7 @@ export function renderWidgetHtml() {
   }
 
   async function fetchSnapshot() {
-    const reply = await callTool("progress_snapshot", { change });
+    const reply = await callTool("progress_snapshot", folder ? { change, folder } : { change });
     if (reply.error) throw new Error(reply.error.message || "the call failed");
     const result = reply.result || {};
     let text = "";

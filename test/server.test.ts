@@ -28,39 +28,56 @@ describe("app surface", () => {
     assert.ok(SKILLS_EXTENSION in extensions, "the skills declaration survives");
   });
 
-  it("enumerates the registered root's changes and preselects the one in flight", async () => {
-    // A picker re-reads the listing when its menu opens, so the choices are read from disk then:
-    // `enum` becomes a dropdown and `default` is what it opens with selected.
+  it("enumerates no root the host has not sent, and marks the folder as the conversation's", async () => {
+    // A listing is read once, before a host can say which repository a conversation is in. Choices drawn from the
+    // root this server was launched with are another repository's changes handed to a picker that cannot know
+    // better, so the listing offers none and marks the argument that says where to look instead.
     const client = new Client({ name: "test", version: "0.0.0" });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([client.connect(a), createServer(rootFixture).connect(b)]);
     const { tools } = await client.listTools();
     const spec = (tools.find((t) => t.name === RENDER_TOOL)!.inputSchema ?? {}) as {
-      properties?: { change?: { enum?: string[]; default?: string; description?: string } };
+      properties?: { change?: { enum?: string[]; default?: string }; folder?: Record<string, unknown> };
+      required?: string[];
     };
-    const choices = spec.properties?.change?.enum ?? [];
-    assert.ok(choices.length > 0, "the fixture root's changes are offered");
-    assert.ok(choices.includes("healthy"));
-    assert.equal(spec.properties?.change?.default, "healthy", "the change with a tasks.md is preselected");
+    assert.equal(spec.properties?.change?.enum, undefined, "no changes are offered as choices");
+    assert.equal(spec.properties?.change?.default, undefined, "and none is preselected");
+    assert.equal(spec.properties?.folder?.["x-conversation"], "folder", "the folder is marked as the conversation's");
+    assert.deepEqual(spec.required, ["change"], "only the change is asked for");
     assert.doesNotMatch(
       JSON.stringify(spec.properties?.change),
       /path|file|dir|folder/i,
-      "a dropdown offered path chips it cannot fill would set a value no option matches",
+      "the change field holds an id, not a place, so no place is offered under it",
     );
   });
 
-  it("falls back to free text when no root is registered", async () => {
+  it("resolves a change against the folder the call carries, not the root it was launched with", async () => {
     const client = new Client({ name: "test", version: "0.0.0" });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([client.connect(a), createServer("").connect(b)]);
-    const { tools } = await client.listTools();
-    const spec = (tools.find((t) => t.name === RENDER_TOOL)!.inputSchema ?? {}) as {
-      properties?: { change?: { enum?: string[]; default?: string; description?: string } };
-    };
-    assert.equal(spec.properties?.change?.enum, undefined, "nothing to enumerate");
-    assert.match(spec.properties?.change?.description ?? "", /default OpenSpec root is registered/);
+    const carried = await client.callTool({
+      name: RENDER_TOOL, arguments: { change: "healthy", folder: rootFixture },
+    });
+    const text = (carried.content as { type: string; text: string }[]).map((c) => c.text).join("\n");
+    assert.match(text, /^healthy: \d+\/\d+ tasks done/, "the folder the call carried resolved it");
+
+    const alone = await client.callTool({ name: RENDER_TOOL, arguments: { change: "healthy" } });
+    const refused = (alone.content as { type: string; text: string }[]).map((c) => c.text).join("\n");
+    assert.match(refused, /no default root is registered/, "with none carried and none registered it says so");
   });
 
+  it("asks the same whatever root it was launched with", async () => {
+    // The listing must not depend on the argument the process was launched with: a picker reads it before it can
+    // know anything about a repository, so a root that changed the shape would change the shape of someone else's.
+    const listed = async (root: string) => {
+      const client = new Client({ name: "test", version: "0.0.0" });
+      const [a, b] = InMemoryTransport.createLinkedPair();
+      await Promise.all([client.connect(a), createServer(root).connect(b)]);
+      const { tools } = await client.listTools();
+      return JSON.stringify(tools.find((t) => t.name === RENDER_TOOL)!.inputSchema);
+    };
+    assert.equal(await listed(rootFixture), await listed(""));
+  });
   it("names the view on the tool listing, which is what a picker reads", async () => {
     const client = await connected();
     const { tools } = await client.listTools();

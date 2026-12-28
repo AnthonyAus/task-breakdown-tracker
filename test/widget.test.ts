@@ -118,3 +118,24 @@ describe("collapsible groups", () => {
     assert.deepEqual(view.headers(), [{ key: "No id here", open: false }]);
   });
 });
+
+describe("the folder the host named", () => {
+  const polled = (posted: { method?: string; params?: Record<string, unknown> }[]) => {
+    const call = posted.find((m) => m.method === "tools/call");
+    assert.ok(call, "the view polls once it is named");
+    return (call!.params as { arguments?: unknown }).arguments;
+  };
+
+  it("carries the folder into the poll, so a change resolves where it was nominated", () => {
+    const { posted, say } = mounted();
+    say({ jsonrpc: "2.0", method: "ui/notifications/tool-input",
+          params: { arguments: { change: "demo", folder: "/somewhere/repo" } } });
+    assert.deepEqual(polled(posted), { change: "demo", folder: "/somewhere/repo" });
+  });
+
+  it("polls without one when the host named none, so a registered root still answers", () => {
+    const { posted, say } = mounted();
+    say({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { change: "demo" } } });
+    assert.deepEqual(polled(posted), { change: "demo" });
+  });
+});

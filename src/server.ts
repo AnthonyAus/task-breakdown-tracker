@@ -20,7 +20,6 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import { defaultChange, listChanges } from "./changes.js";
 import { resolveAndSnapshot } from "./snapshot.js";
 import { renderWidgetHtml } from "./widget.js";
 import {
@@ -91,40 +90,34 @@ export function createServer(defaultRoot: string): Server {
   });
 
   /**
-   * The change argument, built per listing rather than once: a picker re-reads this when its menu
-   * opens, so the choices it offers are the changes that exist then.
+   * The arguments both tools take, and deliberately not an enumerated list of changes.
    *
-   * With a root registered the argument becomes a list of real change ids with the most recently
-   * written one preselected — a host draws `enum` as a dropdown and preselects `default`, so the
-   * person picks from what exists instead of typing a word the server cannot resolve. Without one
-   * there is nothing to enumerate, and the field falls back to free text.
+   * A listing is read once, before a host can say which repository a conversation is in, so choices drawn from the
+   * root this server was launched with are another repository's changes handed to a picker that has no way to know
+   * better. The view draws its own list from the folder it is given, which is where the list belongs.
    *
-   * The enumerating wording deliberately avoids the words a host reads as "this wants a path": a
-   * dropdown offered path chips it cannot fill would set a value no option matches.
+   * `folder` is marked `x-conversation` because the conversation is the one thing that knows which folder is meant:
+   * a host that reads the mark fills it, and the server composes the change from it rather than the host composing
+   * a path the server's own layout would have to agree with.
+   *
+   * The `change` wording still avoids the words a host reads as "this wants a path": that field holds a change id,
+   * not a place, and chips offered under it would set a value no change id matches.
    */
-  const changeArgSchema = (): Record<string, unknown> => {
-    const choices = listChanges(defaultRoot);
-    if (choices.length === 0) {
-      return {
-        type: "object",
-        properties: {
-          change: {
-            type: "string",
-            description: "Any path containing /openspec/changes/<name>, or a change id when a default OpenSpec root is registered — with none registered, a bare id is refused and a path is needed.",
-          },
-        },
-        required: ["change"],
-      };
-    }
-    const change: Record<string, unknown> = {
-      type: "string",
-      description: "The OpenSpec change to show, from those this server has registered.",
-      enum: choices.map((c) => c.id),
-    };
-    const preselected = defaultChange(choices);
-    if (preselected !== undefined) change.default = preselected;
-    return { type: "object", properties: { change }, required: ["change"] };
-  };
+  const changeArgSchema = (): Record<string, unknown> => ({
+    type: "object",
+    properties: {
+      change: {
+        type: "string",
+        description: "A change id such as add-foo, resolved against the root this server was registered with unless another argument names where to look. A location of the form …/openspec/changes/<name> names the change on its own and needs neither.",
+      },
+      folder: {
+        type: "string",
+        description: "The folder to resolve a change id against. With none given, the registered default root is used.",
+        "x-conversation": "folder",
+      },
+    },
+    required: ["change"],
+  });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
@@ -148,9 +141,12 @@ export function createServer(defaultRoot: string): Server {
     const name = request.params.name;
     const args = (request.params.arguments ?? {}) as Record<string, unknown>;
     const change = typeof args.change === "string" ? args.change : "";
+    // The caller's folder wins over the root this server was launched with: a host that knows the conversation
+    // knows better than an argument fixed when the process started.
+    const folder = typeof args.folder === "string" && args.folder.trim() !== "" ? args.folder : defaultRoot;
 
     if (name === RENDER_TOOL) {
-      const resolved = resolveAndSnapshot(change, defaultRoot);
+      const resolved = resolveAndSnapshot(change, folder);
       if (!resolved.ok) {
         // Loud one-line failure; nothing mounted.
         return { content: [{ type: "text", text: resolved.message }] };
@@ -176,7 +172,7 @@ export function createServer(defaultRoot: string): Server {
     }
 
     if (name === "progress_snapshot") {
-      const resolved = resolveAndSnapshot(change, defaultRoot);
+      const resolved = resolveAndSnapshot(change, folder);
       if (!resolved.ok) {
         return { content: [{ type: "text", text: JSON.stringify({ error: resolved.message }) }], isError: true };
       }
