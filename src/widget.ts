@@ -54,7 +54,7 @@ export function renderWidgetHtml(): string {
   let change = null;    // the nominated change, spoken by the host when this card mounted
   let namedLate = false; // true once we have waited long enough to suspect none is coming
   const HINT = ${JSON.stringify(WAITING_TEXT)};
-  const HINT_LATE = ${JSON.stringify("A card opened by hand rather than by a call is told nothing: re-run render_progress and the change arrives with it.")};
+  const HINT_LATE = ${JSON.stringify("A card opened by hand rather than by a call is told nothing: re-run the display tool and the change arrives with it.")};
 
   const fmtTime = (ms) => new Date(ms).toLocaleTimeString(undefined, { hour12: false });
   const pct = (d, t) => (t === 0 ? 0 : Math.round((d / t) * 100));

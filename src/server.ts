@@ -1,4 +1,4 @@
-// The three-piece surface: tool render_progress(change), the view resource ui://task-breakdown-tracker/view.html,
+// The three-piece surface: tool display_openspec_task_progress(change), the view resource ui://task-breakdown-tracker/view.html,
 // and tool progress_snapshot(change). Registered on an stdio transport by cli.ts.
 
 import { z } from "zod";
@@ -20,6 +20,7 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { defaultChange, listChanges } from "./changes.js";
 import { resolveAndSnapshot } from "./snapshot.js";
 import { renderWidgetHtml } from "./widget.js";
 import {
@@ -31,6 +32,9 @@ import {
 } from "./apps.js";
 
 const SERVER_NAME = "task-breakdown-tracker";
+
+/** The human-facing name of the tool that mounts a card. */
+export const RENDER_TOOL = "display_openspec_task_progress";
 
 export function createServer(defaultRoot: string): Server {
   const server = new Server(
@@ -86,23 +90,48 @@ export function createServer(defaultRoot: string): Server {
     return { resultType: "complete" as const, skill: entry, ttlMs: TTL_MS, cacheScope: CACHE_SCOPE };
   });
 
-  const changeArgSchema = {
-    type: "object",
-    properties: {
-      change: {
-        type: "string",
-        description: "Any path containing /openspec/changes/<name>, or a change id when a default OpenSpec root is registered — with none registered, a bare id is refused and a path is needed.",
-      },
-    },
-    required: ["change"],
+  /**
+   * The change argument, built per listing rather than once: a picker re-reads this when its menu
+   * opens, so the choices it offers are the changes that exist then.
+   *
+   * With a root registered the argument becomes a list of real change ids with the most recently
+   * written one preselected — a host draws `enum` as a dropdown and preselects `default`, so the
+   * person picks from what exists instead of typing a word the server cannot resolve. Without one
+   * there is nothing to enumerate, and the field falls back to free text.
+   *
+   * The enumerating wording deliberately avoids the words a host reads as "this wants a path": a
+   * dropdown offered path chips it cannot fill would set a value no option matches.
+   */
+  const changeArgSchema = (): Record<string, unknown> => {
+    const choices = listChanges(defaultRoot);
+    if (choices.length === 0) {
+      return {
+        type: "object",
+        properties: {
+          change: {
+            type: "string",
+            description: "Any path containing /openspec/changes/<name>, or a change id when a default OpenSpec root is registered — with none registered, a bare id is refused and a path is needed.",
+          },
+        },
+        required: ["change"],
+      };
+    }
+    const change: Record<string, unknown> = {
+      type: "string",
+      description: "The OpenSpec change to show, from those this server has registered.",
+      enum: choices.map((c) => c.id),
+    };
+    const preselected = defaultChange(choices);
+    if (preselected !== undefined) change.default = preselected;
+    return { type: "object", properties: { change }, required: ["change"] };
   };
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [
       {
-        name: "render_progress",
-        description: "Render a nominated OpenSpec change's task progress as a live card: summary text plus the view marker. Idempotently re-runnable — every invocation mounts a fresh card.",
-        inputSchema: changeArgSchema,
+        name: RENDER_TOOL,
+        description: "Show a nominated OpenSpec change's task progress as a live card: summary text plus the view marker. Idempotently re-runnable — every invocation mounts a fresh card.",
+        inputSchema: changeArgSchema(),
         // The one field a picker reads to decide this tool has a view. Without it the tool is
         // invisible as a card however good the document behind the URI is.
         _meta: viewMeta(),
@@ -110,7 +139,7 @@ export function createServer(defaultRoot: string): Server {
       {
         name: "progress_snapshot",
         description: "Return the nominated change's progress as JSON: {change, state, done, total, groups[], asOf}. Polled by mounted views over the sandbox relay.",
-        inputSchema: changeArgSchema,
+        inputSchema: changeArgSchema(),
       },
     ],
   }));
@@ -120,7 +149,7 @@ export function createServer(defaultRoot: string): Server {
     const args = (request.params.arguments ?? {}) as Record<string, unknown>;
     const change = typeof args.change === "string" ? args.change : "";
 
-    if (name === "render_progress") {
+    if (name === RENDER_TOOL) {
       const resolved = resolveAndSnapshot(change, defaultRoot);
       if (!resolved.ok) {
         // Loud one-line failure; nothing mounted.

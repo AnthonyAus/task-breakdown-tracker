@@ -14,7 +14,7 @@
 
 ## 3. Server surface
 
-- [x] 3.1 Implement tool render_progress(change): parse, print summary text plus the mcp-ui marker naming the view; ensure idempotent re-invocation
+- [x] 3.1 Implement tool display_openspec_task_progress(change): parse, print summary text plus the mcp-ui marker naming the view; ensure idempotent re-invocation
 - [x] 3.2 Implement the view resource serving the inline widget HTML document
 - [x] 3.3 Implement tool progress_snapshot(change) returning {done, total, groups[], asOf} JSON
 
@@ -27,7 +27,7 @@
 ## 5. Registration and dogfood smoke test
 
 - [x] 5.1 Build dist and register the persistent entry in ~/.freehand/config.json with this repo as default root
-- [x] 5.2 Smoke-mount render_progress against this very change; confirm card, heading counts and Show-in-preview drawer all work
+- [x] 5.2 Smoke-mount display_openspec_task_progress against this very change; confirm card, heading counts and Show-in-preview drawer all work
 
 ## 6. Convention and end-to-end proof
 
@@ -38,7 +38,7 @@
 ## 7. App surface (MCP Apps declarations)
 
 - [x] 7.1 Declare the `io.modelcontextprotocol/ui` extension beside the Skills extension in server capabilities
-- [x] 7.2 Name the view in render_progress's `_meta.ui.resourceUri` — the one field a picker reads — and retire the query-string `task-progress://` scheme
+- [x] 7.2 Name the view in display_openspec_task_progress's `_meta.ui.resourceUri` — the one field a picker reads — and retire the query-string `task-progress://` scheme
 - [x] 7.3 Serve `ui://task-breakdown-tracker/view.html` from resources/read as `text/html;profile=mcp-app`, listed as a plain resource rather than a template
 - [x] 7.4 Take the change from the mounting call (`ui/notifications/tool-input`) instead of baking it into the document, keeping the poll loop unchanged
 - [x] 7.5 Pin all of the above with tests over a real MCP handshake (app-surface suite)
@@ -46,4 +46,6 @@
 ## 8. Nominating without a default root
 
 - [x] 8.1 Skill: describe listing available changes (`openspec list --json`, the changes and archive directories), recommending one when the person names none, and why the picker's dialog cannot resolve a word like `latest`
+- [x] 8.2 Enumerate the registered root's changes in the tool listing as an enum, preselecting the most recently written and excluding the archive folder
+- [x] 8.3 Rename the render tool to `display_openspec_task_progress` across the server, tests, README, embedded skill and this project's operations guidance
 

@@ -25,13 +25,13 @@ operations:
       - >-
         Dogfood convention: after any write that flips a task checkbox in tasks.md,
         re-invoke the tracker so the visible card tracks progress — run
-        freehand mcp call task-breakdown-tracker render_progress
+        freehand mcp call task-breakdown-tracker display_openspec_task_progress
         '{"change":"add-task-breakdown-tracker"}'. Mounted views poll progress_snapshot
         themselves; the re-render replaces the card in history.
   archive:
     guidance:
       - >-
-        After archiving, a nominated archived id must fail loudly via render_progress;
+        After archiving, a nominated archived id must fail loudly via display_openspec_task_progress;
         nothing mounts.
 
 # This is separate from artifact rules above.

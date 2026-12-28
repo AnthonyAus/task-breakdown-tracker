@@ -3,14 +3,14 @@
 ## ADDED Requirements
 
 ### Requirement: Render a nominated change's progress as a card
-The system SHALL expose a `render_progress(change)` tool that reads the nominated change's `tasks.md`, prints a human-readable summary followed by a `mcp-ui:` marker naming its view resource, and SHALL name the same view in the tool listing's `_meta.ui.resourceUri`, which is what a picker reads to see the tool as a card. Each invocation mounts a fresh card. The tool SHALL be idempotently re-runnable and SHALL NOT assume a single mount per change.
+The system SHALL expose a `display_openspec_task_progress(change)` tool that reads the nominated change's `tasks.md`, prints a human-readable summary followed by a `mcp-ui:` marker naming its view resource, and SHALL name the same view in the tool listing's `_meta.ui.resourceUri`, which is what a picker reads to see the tool as a card. Each invocation mounts a fresh card. The tool SHALL be idempotently re-runnable and SHALL NOT assume a single mount per change.
 
 #### Scenario: Healthy change renders a card
-- **WHEN** `render_progress` is invoked with a nomination resolving to a change whose tasks.md parses
+- **WHEN** `display_openspec_task_progress` is invoked with a nomination resolving to a change whose tasks.md parses
 - **THEN** output ends with a `mcp-ui:` marker whose JSON names the server and the `ui://task-breakdown-tracker/view.html` URI that the listing's `_meta.ui.resourceUri` also names, and a card mounts showing the change's progress
 
 #### Scenario: Re-render replaces, never corrupts
-- **WHEN** `render_progress` is invoked again for the same change after tasks changed
+- **WHEN** `display_openspec_task_progress` is invoked again for the same change after tasks changed
 - **THEN** a new card mounts with current state while earlier cards remain untouched in history
 
 ### Requirement: Declare and serve the app surface
@@ -18,7 +18,7 @@ The server SHALL declare the `io.modelcontextprotocol/ui` app extension alongsid
 
 #### Scenario: A host is told, not left to infer
 - **WHEN** a client inspects the server's capabilities and the tool listing
-- **THEN** the apps extension is present and `render_progress` names the `ui://` view in `_meta.ui.resourceUri`
+- **THEN** the apps extension is present and `display_openspec_task_progress` names the `ui://` view in `_meta.ui.resourceUri`
 
 #### Scenario: The document is an app, not a page
 - **WHEN** the named resource is read
@@ -53,6 +53,17 @@ With no OpenSpec root argument registered the system SHALL NOT invent a root fro
 - **WHEN** the same registration receives an explicit path containing `/openspec/changes/<name>`
 - **THEN** that change's tasks.md is read and the card renders normally
 
+### Requirement: Offer the registered changes as choices
+When a default OpenSpec root is registered, the render tool's listing SHALL enumerate that root's active change ids — read when the listing is answered, not when the process starts — and SHALL preselect the change whose `tasks.md` was written most recently. The archive directory SHALL NOT be offered. With no root registered the argument SHALL be plain text.
+
+#### Scenario: A picker offers real changes
+- **WHEN** a host draws the tool's arguments with a root registered
+- **THEN** the change field offers the root's active change ids with the most recently written one preselected
+
+#### Scenario: Nothing to enumerate
+- **WHEN** no default OpenSpec root is registered
+- **THEN** the field is plain text and no default is asserted
+
 ### Requirement: Parse the canonical tasks grammar
 The system SHALL parse tasks.md as `## N.` group headings with `- [ ] N.M` (or `- [x] N.M`) checkbox items beneath, counting done and total from parsed items only. A tasks.md with zero parseable items in a non-empty file SHALL be reported as unparseable rather than silently empty.
 
@@ -75,15 +86,15 @@ The card SHALL render (1) healthy state — headline strip (change name, `k/n do
 - **THEN** the first pending task is visually highlighted among its group
 
 ### Requirement: Freshness rides the writer
-This repo's apply and verify workflows SHALL re-invoke `render_progress` after any write that flips a task checkbox, so the visible card tracks the agent making progress without any watcher process.
+This repo's apply and verify workflows SHALL re-invoke `display_openspec_task_progress` after any write that flips a task checkbox, so the visible card tracks the agent making progress without any watcher process.
 
 #### Scenario: Progress write refreshes the feed
 - **WHEN** an apply-workflow step marks a task done in tasks.md
-- **THEN** the workflow re-invokes `render_progress`, mounting a card that includes the new state
+- **THEN** the workflow re-invokes `display_openspec_task_progress`, mounting a card that includes the new state
 
 ### Requirement: Register once, serve many projects
 The system SHALL register as one persistent Freehand MCP server, launched either with a default OpenSpec root argument or without one; per-call nominations (ids and paths) SHALL let that single process serve cards for any project accordingly.
 
 #### Scenario: Cross-project nomination
-- **WHEN** `render_progress` receives an explicit path outside the default root
+- **WHEN** `display_openspec_task_progress` receives an explicit path outside the default root
 - **THEN** the card renders that path's change without re-registration

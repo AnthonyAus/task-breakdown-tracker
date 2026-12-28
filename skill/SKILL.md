@@ -74,13 +74,13 @@ operations:
       - >-
         Dogfood convention: after any write that flips a task checkbox in tasks.md,
         re-invoke the tracker so the visible card tracks progress — run
-        freehand mcp call task-breakdown-tracker render_progress
+        freehand mcp call task-breakdown-tracker display_openspec_task_progress
         '{"change":"<the change being worked>"}'. Mounted views poll progress_snapshot
         themselves; the re-render replaces the card in history.
   archive:
     guidance:
       - >-
-        After archiving, a nominated archived id must fail loudly via render_progress;
+        After archiving, a nominated archived id must fail loudly via display_openspec_task_progress;
         nothing mounts.
 ```
 
@@ -96,7 +96,7 @@ against the loud-failure path instead) and run, passing the change's **path** wh
 is registered (see *Nominating a change* below):
 
 ```
-freehand mcp call task-breakdown-tracker render_progress '{"change":"<project>/openspec/changes/<id>"}'
+freehand mcp call task-breakdown-tracker display_openspec_task_progress '{"change":"<project>/openspec/changes/<id>"}'
 ```
 
 Confirm the output ends with an `mcp-ui:` marker naming `ui://task-breakdown-tracker/view.html` and a
@@ -141,12 +141,20 @@ resolved and why:
 Then pass the resolved change as a path:
 
 ```
-freehand mcp call task-breakdown-tracker render_progress '{"change":"/abs/<project>/openspec/changes/<name>"}'
+freehand mcp call task-breakdown-tracker display_openspec_task_progress '{"change":"/abs/<project>/openspec/changes/<name>"}'
 ```
+
+### What the picker preselects
+
+With a default OpenSpec root registered, the server enumerates that root's active changes in its own
+tool listing, so the dialog draws a dropdown of real change names with the most recently written one
+preselected. The listing is read when the menu opens, not when the server started. A person picking
+from it needs to type nothing; `latest` is still not one of the values. Without a registered root the
+field is free text and the agent does the resolving.
 
 ### The picker's dialog is not an agent
 
-The mcp-app picker calls `render_progress` with whatever was typed into its `change` field. No
+The mcp-app picker calls `display_openspec_task_progress` with whatever was typed into its `change` field. No
 skill runs in that path, so a word like `latest` reaches the server verbatim and is refused —
 correctly, since with no root registered it has no directory to look in. Two ways out, and say
 which applies: register the server with a default OpenSpec root so bare ids resolve, or paste the

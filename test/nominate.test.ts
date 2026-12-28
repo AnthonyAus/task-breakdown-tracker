@@ -8,6 +8,25 @@ const here = dirname(fileURLToPath(import.meta.url));
 const rootFixture = join(here, "..", "..", "test", "fixtures", "root");
 const otherRoot = join(here, "..", "..", "test", "fixtures"); // has no openspec/ dir
 
+describe("change listing", () => {
+  it("offers the root's active changes, newest first, and never the archive folder", async () => {
+    const { listChanges, defaultChange } = await import("../src/changes.js");
+    const choices = listChanges(rootFixture);
+    const ids = choices.map((c) => c.id);
+    assert.ok(ids.length > 0, "the fixture root has changes");
+    assert.ok(!ids.includes("archive"), "the archive directory is not a change");
+    const withTasks = choices.filter((c) => c.asOf > 0);
+    assert.ok(withTasks.length > 0, "at least one has a tasks.md");
+    assert.equal(defaultChange(choices), withTasks[0].id, "the most recently written is preselected");
+  });
+
+  it("offers nothing when no root is registered", async () => {
+    const { listChanges, defaultChange } = await import("../src/changes.js");
+    assert.deepEqual(listChanges(""), []);
+    assert.equal(defaultChange([]), undefined);
+  });
+});
+
 describe("nomination resolution", () => {
   it("resolves a bare id against the default root without consulting others", () => {
     const res = nominate("live-change", rootFixture);
