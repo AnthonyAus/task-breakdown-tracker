@@ -42,6 +42,17 @@ The system SHALL resolve a nomination by explicit path first (any path containin
 - **WHEN** the nominated change is absent from the active changes directory (including archived)
 - **THEN** the tool answers one line stating the nomination and the searched location, and mounts nothing
 
+### Requirement: Show the change in flight when none is nominated
+With no change nominated, the system SHALL show the change written to most recently under the folder in play, and SHALL name the rest beside it. With nothing written anywhere to show, it SHALL answer one loud line naming the folder it looked in.
+
+#### Scenario: Nothing nominated, something in flight
+- **WHEN** a call names a folder and no change
+- **THEN** the most recently written change under that folder is shown with the others offered beside it
+
+#### Scenario: Nothing anywhere to show
+- **WHEN** neither a change nor any change under the folder exists
+- **THEN** one line answers, naming the folder it looked in, and nothing mounts
+
 ### Requirement: Refuse a bare id when no root is registered
 With no OpenSpec root argument registered the system SHALL NOT invent a root from the working directory: a bare change id SHALL be refused with an answer stating that no default root is registered and asking for a path, while an explicit path SHALL still resolve.
 
@@ -53,16 +64,16 @@ With no OpenSpec root argument registered the system SHALL NOT invent a root fro
 - **WHEN** the same registration receives an explicit path containing `/openspec/changes/<name>`
 - **THEN** that change's tasks.md is read and the card renders normally
 
-### Requirement: Offer the registered changes as choices
-When a default OpenSpec root is registered, the render tool's listing SHALL enumerate that root's active change ids — read when the listing is answered, not when the process starts — and SHALL preselect the change whose `tasks.md` was written most recently. The archive directory SHALL NOT be offered. With no root registered the argument SHALL be plain text.
+### Requirement: Take the folder from the conversation, not the listing
+The tool listing SHALL NOT enumerate changes: a listing is answered before a host can say which repository a conversation is in. The tools SHALL accept a `folder` argument marked for the conversation to fill, which SHALL outrank the registered default root, and the card SHALL offer the remaining changes of that folder as selectable choices.
 
-#### Scenario: A picker offers real changes
-- **WHEN** a host draws the tool's arguments with a root registered
-- **THEN** the change field offers the root's active change ids with the most recently written one preselected
+#### Scenario: A folder outranks the registered root
+- **WHEN** a call names a folder and the server was launched with a different root
+- **THEN** the change is resolved under that folder
 
-#### Scenario: Nothing to enumerate
-- **WHEN** no default OpenSpec root is registered
-- **THEN** the field is plain text and no default is asserted
+#### Scenario: The rest of the folder is offered
+- **WHEN** a card shows one change of a folder holding others
+- **THEN** the others are listed on the card and selecting one switches the card to it
 
 ### Requirement: Parse the canonical tasks grammar
 The system SHALL parse tasks.md as `## N.` group headings with `- [ ] N.M` (or `- [x] N.M`) checkbox items beneath, counting done and total from parsed items only. A tasks.md with zero parseable items in a non-empty file SHALL be reported as unparseable rather than silently empty.

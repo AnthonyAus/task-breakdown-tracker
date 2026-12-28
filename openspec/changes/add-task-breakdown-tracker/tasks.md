@@ -50,3 +50,9 @@
 - [x] 8.3 Rename the render tool to `display_openspec_task_progress` across the server, tests, README, embedded skill and this project's operations guidance
 - [x] 8.4 Collapsible groups in the view: finished groups fold by default with their rollup showing, a person's open/shut choice survives each poll, and the header is one delegated listener so a redraw cannot kill it
 
+## 9. Where to look, decided by the call
+
+- [x] 9.1 Drop the enumerated change list from the listing — a listing predates any knowledge of which repository the conversation is in — and take a `folder` argument marked `x-conversation: folder` that outranks the registered root
+- [x] 9.2 With no change nominated, show the change written to most recently under the folder in play and offer the rest beside it; with nothing to show, answer one loud line naming the folder
+- [x] 9.3 Card-side: adopt the change the server picked, poll on a folder alone, and offer the others as buttons rather than words
+

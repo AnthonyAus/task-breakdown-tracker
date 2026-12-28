@@ -146,11 +146,18 @@ freehand mcp call task-breakdown-tracker display_openspec_task_progress '{"chang
 
 ### What the picker preselects
 
-With a default OpenSpec root registered, the server enumerates that root's active changes in its own
-tool listing, so the dialog draws a dropdown of real change names with the most recently written one
-preselected. The listing is read when the menu opens, not when the server started. A person picking
-from it needs to type nothing; `latest` is still not one of the values. Without a registered root the
-field is free text and the agent does the resolving.
+Nothing, on purpose. A tool listing is answered before a host can say which repository the
+conversation is in, so the server does not enumerate the registered root's changes — those would be
+another repository's names in someone else's picker. What it does instead:
+
+- `folder` is marked `x-conversation: folder`. A host that reads the mark fills it from the
+  conversation, and it outranks the root the server was launched with.
+- With no `change` given, the change written to most recently under that folder is shown, and the
+  rest are listed on the card as **Also in this folder:** buttons — clicks, not words to type.
+- `latest` is therefore never needed, and is not a value the server understands.
+
+When you call the tool yourself, the same three forms work: a path naming the change, a `folder`
+plus an id, or neither, for whatever is in flight there.
 
 ### The picker's dialog is not an agent
 
