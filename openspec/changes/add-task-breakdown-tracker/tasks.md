@@ -48,4 +48,5 @@
 - [x] 8.1 Skill: describe listing available changes (`openspec list --json`, the changes and archive directories), recommending one when the person names none, and why the picker's dialog cannot resolve a word like `latest`
 - [x] 8.2 Enumerate the registered root's changes in the tool listing as an enum, preselecting the most recently written and excluding the archive folder
 - [x] 8.3 Rename the render tool to `display_openspec_task_progress` across the server, tests, README, embedded skill and this project's operations guidance
+- [x] 8.4 Collapsible groups in the view: finished groups fold by default with their rollup showing, a person's open/shut choice survives each poll, and the header is one delegated listener so a redraw cannot kill it
 

@@ -31,7 +31,13 @@ export function renderWidgetHtml(): string {
   .refresh { margin-left: auto; font: inherit; font-size: 12px; cursor: pointer; border: 1px solid rgba(128,128,140,.5);
              background: transparent; color: inherit; border-radius: 6px; padding: 2px 10px; }
   .group { margin-top: 12px; }
-  .ghead { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+  .ghead { display: flex; align-items: baseline; gap: 8px; width: 100%; font: inherit; font-weight: 600; text-align: left;
+           background: transparent; color: inherit; border: 0; padding: 0 2px; cursor: pointer; border-radius: 4px; }
+  .ghead:hover { background: rgba(128,128,140,.12); }
+  .ghead:focus-visible { outline: 1px solid rgba(76,159,112,.7); }
+  .ghead .caret { width: 1em; flex: none; opacity: .7; }
+  .ghead .title { flex: 1 1 auto; }
+  .group.collapsed .bar { opacity: .55; }
   .bar { height: 6px; border-radius: 3px; background: rgba(128,128,140,.25); overflow: hidden; margin: 4px 0 6px; }
   .fill { height: 100%; border-radius: 3px; background: #4c9f70; transition: width .4s ease; }
   ul { list-style: none; margin: 0; padding: 0; }
@@ -53,6 +59,9 @@ export function renderWidgetHtml(): string {
   let seq = 0;          // tools/call ids
   let change = null;    // the nominated change, spoken by the host when this card mounted
   let namedLate = false; // true once we have waited long enough to suspect none is coming
+  // A group the person has opened or shut for themselves. A completed group folds away on its own,
+  // but the poll redraws every five seconds and must not undo a decision the person made.
+  const folded = new Map();
   const HINT = ${JSON.stringify(WAITING_TEXT)};
   const HINT_LATE = ${JSON.stringify("A card opened by hand rather than by a call is told nothing: re-run the display tool and the change arrives with it.")};
 
@@ -134,6 +143,12 @@ export function renderWidgetHtml(): string {
     }
   }
 
+  // Groups are keyed by id when they have one and by title when they do not, so folding one
+  // survives a redraw without folding its neighbour.
+  function groupKey(g) {
+    return (g.id ? g.id + ":" : "") + String(g.title || "");
+  }
+
   function currentTaskId(groups) {
     for (const g of groups) for (const t of g.tasks) if (!t.done) return t.id;
     return null;
@@ -160,22 +175,52 @@ export function renderWidgetHtml(): string {
     } else {
       const cur = currentTaskId(s.groups || []);
       for (const g of s.groups) {
-        parts.push('<div class="group"><div class="ghead"><span>' + (g.id ? escText(g.id) + ". " : "") + escText(g.title) +
-          '</span><span class="counts">' + g.done + "/" + g.total + "</span></div>" +
-          '<div class="bar"><div class="fill" style="width:' + pct(g.done, g.total) + '%"></div></div><ul>');
-        for (const t of g.tasks) {
-          const cls = t.done ? "done" : (t.id === cur ? "current" : "");
-          parts.push('<li class="' + cls + '"><span class="glyph">' + (t.done ? "✓" : "○") + "</span><span>" +
-            "<b>" + escText(t.id) + "</b> " + escText(t.text) + "</span></li>");
+        const key = groupKey(g);
+        const done = g.total > 0 && g.done >= g.total;
+        const open = folded.has(key) ? folded.get(key) : !done;
+        parts.push('<div class="group' + (open ? "" : " collapsed") + '">');
+        // The bar stays out when folded: the rollup is the reason to keep a finished group on
+        // screen at all, and what the eye wants from work that is behind it.
+        parts.push('<button class="ghead" type="button" data-group="' + escAttr(key) + '" aria-expanded="' + (open ? "true" : "false") +
+          '" title="' + (open ? "Fold this group away" : "Open this group") + '">' +
+          '<span class="caret">' + (open ? "▾" : "▸") + "</span>" +
+          '<span class="title">' + (g.id ? escText(g.id) + ". " : "") + escText(g.title) + "</span>" +
+          '<span class="counts">' + g.done + "/" + g.total + (done ? " ✓" : "") + "</span></button>");
+        parts.push('<div class="bar"><div class="fill" style="width:' + pct(g.done, g.total) + '%"></div></div>');
+        if (open) {
+          parts.push("<ul>");
+          for (const t of g.tasks) {
+            const cls = t.done ? "done" : (t.id === cur ? "current" : "");
+            parts.push('<li class="' + cls + '"><span class="glyph">' + (t.done ? "✓" : "○") + "</span><span>" +
+              "<b>" + escText(t.id) + "</b> " + escText(t.text) + "</span></li>");
+          }
+          parts.push("</ul>");
         }
-        parts.push("</ul></div>");
+        parts.push("</div>");
       }
     }
     if (lastError) parts.push('<div class="error">last refresh failed: ' + escText(lastError) + "</div>");
     app.innerHTML = parts.join("");
-    const btn = document.getElementById("manual");
-    if (btn) btn.addEventListener("click", () => poll(true));
     reportSize();
+  }
+
+  // One listener for the whole card, attached once: the redraw every five seconds replaces the
+  // nodes, and a listener bound to a node dies with it — which is how a control silently stops
+  // answering on the next poll.
+  app.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("#manual")) { poll(true); return; }
+    const head = target.closest("[data-group]");
+    if (!head) return;
+    const key = head.getAttribute("data-group");
+    const nowOpen = head.getAttribute("aria-expanded") === "true";
+    folded.set(key, !nowOpen);
+    draw();
+  });
+
+  function escAttr(s) {
+    return escText(s).replace(/'/g, "&#39;");
   }
 
   function escText(s) {

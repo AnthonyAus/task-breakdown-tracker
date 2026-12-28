@@ -71,6 +71,17 @@ The system SHALL parse tasks.md as `## N.` group headings with `- [ ] N.M` (or `
 - **WHEN** tasks.md contains two groups with 2/3 and 1/2 done items
 - **THEN** the card reports `done=3, total=5` with per-group rollups of 2/3 and 1/2
 
+### Requirement: Fold finished groups
+The card SHALL render each group as a section that opens and shuts, SHALL open a group whose tasks are all done in the folded state, and SHALL leave a group with outstanding tasks open. A group's `k/n` rollup and progress bar SHALL stay visible while it is folded. A group the person opens or shuts SHALL keep that state through later polls, and a group with no tasks SHALL NOT be folded for having a zero count.
+
+#### Scenario: Finished work folds away
+- **WHEN** a group has every task done
+- **THEN** it renders folded with its rollup and bar still shown, while an unfinished group stays open
+
+#### Scenario: A decision survives the poll
+- **WHEN** the person opens a folded group and the next poll redraws the card
+- **THEN** that group is still open, and one the person shut stays shut
+
 ### Requirement: Keep a mounted view live by self-polling
 The system SHALL expose a `progress_snapshot(change)` tool returning `{done, total, groups[], asOf}` JSON, and the mounted view SHALL poll it from its own server over the sandbox-proxy message relay while visible (about every 5 seconds, paused when hidden), with a manual refresh control. The card chrome SHALL always show `k/n done · updated <HH:MM:SS>` so staleness is never silent.
 

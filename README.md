@@ -14,7 +14,7 @@ Three pieces, served over MCP stdio (`src → dist/cli.js`, Node + `@modelcontex
 
 **Mounting:** the server declares the `io.modelcontextprotocol/ui` app extension beside the Skills one, so a host is told it serves apps rather than inferring it. A card mounts from `display_openspec_task_progress` with the arguments the person gave it — the picker's dialog draws one `change` field from the tool's input schema — and the view takes the change from `ui/notifications/tool-input` before polling.
 
-**Widget:** headline strip (`change · k/n done · updated HH:MM:SS`), per-group CSS progress bars, full grouped task list with ✓/○ glyphs and the first incomplete task highlighted as current. Three honest display states: healthy / no-tasks-yet / unparseable (plain statement plus anything derivable). Manual ↻ refresh button included; auto-poll pauses when the tab is hidden.
+**Widget:** headline strip (`change · k/n done · updated HH:MM:SS`), per-group CSS progress bars, full grouped task list with ✓/○ glyphs and the first incomplete task highlighted as current. Three honest display states: healthy / no-tasks-yet / unparseable (plain statement plus anything derivable). Manual ↻ refresh button included; auto-poll pauses when the tab is hidden. Groups are collapsible: a finished group opens folded with its `k/n` bar still showing, an unfinished one stays open, and a group you open or shut yourself keeps that state through the polls.
 
 **Nomination grammar:** an explicit path containing `/openspec/changes/<name>` wins; otherwise a bare change id is resolved against the registered default root by filesystem scan (never shelling out to the openspec CLI).
 
