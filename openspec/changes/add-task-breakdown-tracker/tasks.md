@@ -42,3 +42,8 @@
 - [x] 7.3 Serve `ui://task-breakdown-tracker/view.html` from resources/read as `text/html;profile=mcp-app`, listed as a plain resource rather than a template
 - [x] 7.4 Take the change from the mounting call (`ui/notifications/tool-input`) instead of baking it into the document, keeping the poll loop unchanged
 - [x] 7.5 Pin all of the above with tests over a real MCP handshake (app-surface suite)
+
+## 8. Nominating without a default root
+
+- [x] 8.1 Skill: describe listing available changes (`openspec list --json`, the changes and archive directories), recommending one when the person names none, and why the picker's dialog cannot resolve a word like `latest`
+

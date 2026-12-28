@@ -92,15 +92,65 @@ map and openspec silently drops the guidance. Validate afterwards with
 ### 5. Smoke-mount
 
 Pick any active change from `openspec list --json` (or, if none, create nothing — demonstrate
-against the loud-failure path instead) and run:
+against the loud-failure path instead) and run, passing the change's **path** when no default root
+is registered (see *Nominating a change* below):
 
 ```
-freehand mcp call task-breakdown-tracker render_progress '{"change":"<id>"}'
+freehand mcp call task-breakdown-tracker render_progress '{"change":"<project>/openspec/changes/<id>"}'
 ```
 
 Confirm the output ends with an `mcp-ui:` marker naming `ui://task-breakdown-tracker/view.html` and a
 card appears. A non-marker answer means the daemon has not picked up the registration yet —
 say so rather than retrying blindly.
+
+## Nominating a change
+
+The `change` argument takes two forms: an explicit path containing `/openspec/changes/<name>`, or
+a bare change id that resolves against the registered default OpenSpec root. **With no root
+registered there is nothing to scan** — the server will not fall back to a working directory — so
+every nomination is a path, and resolving a person's vague "the current one" is the agent's job,
+not the server's.
+
+### List what is available
+
+```
+openspec list --json                      # the root, and its active and archived changes
+ls <project>/openspec/changes             # active change directories, by name
+ls <project>/openspec/changes/archive     # archived: nominated, these fail loudly by design
+```
+
+The filesystem is the ground truth and never shells out to the openspec CLI: a change directory
+exists when `<project>/openspec/changes/<name>/` does, and `tasks.md` inside it may not exist yet —
+that renders as *no tasks authored yet*, not as a failure.
+
+### Recommend one when the person did not name one
+
+When asked for progress without a change — or with "latest", "current", "this one", "the thing I
+was working on" — do not guess silently and do not present a menu. Resolve it, then say what you
+resolved and why:
+
+1. Read each active change's `tasks.md` modification time; the most recently written one is almost
+   always the change in flight. Recommend it, with its counts: `add-thing (12/18 done, edited 4
+   minutes ago)`.
+2. Prefer one the current session is visibly working on — a change named in the conversation, or
+   the one whose tasks the work has been flipping — over recency alone.
+3. If two are equally plausible, or nothing has been touched recently, name the candidates with
+   their counts and ask. One question is cheaper than a card for the wrong change.
+4. Never invent a name, and never nominate an archived id: it fails loudly on purpose.
+
+Then pass the resolved change as a path:
+
+```
+freehand mcp call task-breakdown-tracker render_progress '{"change":"/abs/<project>/openspec/changes/<name>"}'
+```
+
+### The picker's dialog is not an agent
+
+The mcp-app picker calls `render_progress` with whatever was typed into its `change` field. No
+skill runs in that path, so a word like `latest` reaches the server verbatim and is refused —
+correctly, since with no root registered it has no directory to look in. Two ways out, and say
+which applies: register the server with a default OpenSpec root so bare ids resolve, or paste the
+change's full path into the dialog. Mounting the card yourself with the resolved path always works.
 
 ### 6. Report
 
