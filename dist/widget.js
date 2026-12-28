@@ -55,6 +55,7 @@ export function renderWidgetHtml() {
   let seq = 0;          // tools/call ids
   let change = null;    // the nominated change, spoken by the host when this card mounted
   let folder = null;    // the folder that change was nominated in, so every poll resolves it there
+  let others = [];      // the changes beside the one shown, offered so a choice is not only a word to type
   let namedLate = false; // true once we have waited long enough to suspect none is coming
   // A group the person has opened or shut for themselves. A completed group folds away on its own,
   // but the poll redraws every five seconds and must not undo a decision the person made.
@@ -89,6 +90,9 @@ export function renderWidgetHtml() {
       if (said && typeof said === "object") {
         adoptFolder(said.folder);            // first: a poll that outran the folder would read another repository
         adoptChange(said.change);
+        // Told where to look but not what to look for: adoptChange had nothing to adopt, so nothing polled. The
+        // folder on its own is enough — the server resolves it to the change written to most recently.
+        if (!change) poll(false);
       }
       return;
     }
@@ -124,7 +128,10 @@ export function renderWidgetHtml() {
   }
 
   async function fetchSnapshot() {
-    const reply = await callTool("progress_snapshot", folder ? { change, folder } : { change });
+    const asked = {};
+    if (change) asked.change = change;
+    if (folder) asked.folder = folder;
+    const reply = await callTool("progress_snapshot", asked);
     if (reply.error) throw new Error(reply.error.message || "the call failed");
     const result = reply.result || {};
     let text = "";
@@ -132,11 +139,17 @@ export function renderWidgetHtml() {
     else if (typeof result.text === "string") text = result.text;
     const snap = JSON.parse(text);
     if (snap.error) throw new Error(snap.error);
+    // A card told only where to look is told which change is there too: the server picked the one written to most
+    // recently, and adopting it keeps every later poll naming the change on screen rather than asking again.
+    if (!change && typeof snap.change === "string" && snap.change !== "") change = snap.change;
+    if (Array.isArray(snap.others)) others = snap.others.filter((id) => typeof id === "string" && id !== "");
     return snap;
   }
 
   async function poll(manual) {
-    if (!change) return;   // nothing nominated yet: the waiting line stays up
+    // Nothing nominated and nowhere to look: the waiting line stays up. A folder alone is enough — the server
+    // resolves it to the change written to most recently, which is the one worth showing.
+    if (!change && !folder) return;
     try {
       const fresh = await fetchSnapshot();
       snapshot = fresh; lastError = null;
@@ -171,6 +184,11 @@ export function renderWidgetHtml() {
     parts.push('<div class="head"><span class="name">' + escText(s.change) + "</span>" +
       '<span class="counts' + (s.state === "unparseable" ? " stale" : "") + '">' + s.done + "/" + s.total + " done · updated " + fmtTime(s.asOf) + "</span>" +
       '<button class="refresh" id="manual" title="Fetch a fresh snapshot now">↻ refresh</button></div>');
+    if (others.length) {
+      parts.push('<div class="note">Also in this folder: ' +
+        others.map((id, index) => '<button class="refresh" data-pick="' + index + '">' + escText(id) + "</button>")
+          .join(" ") + "</div>");
+    }
 
     if (s.state === "no-tasks-yet") {
       parts.push('<div class="note">No tasks authored yet — this change has no tasks.md content to show.</div>');
@@ -216,6 +234,12 @@ export function renderWidgetHtml() {
     const target = event.target;
     if (!target || typeof target.closest !== "function") return;
     if (target.closest("#manual")) { poll(true); return; }
+    // Read off the node the click landed on rather than by searching up from it: a group header and a choice are
+    // both leaves here, and searching up would let one answer for the other.
+    if (typeof target.getAttribute === "function") {
+      const index = target.getAttribute("data-pick");
+      if (index !== null) { adoptChange(others[Number(index)]); return; }
+    }
     const head = target.closest("[data-group]");
     if (!head) return;
     const key = head.getAttribute("data-group");

@@ -139,3 +139,38 @@ describe("the folder the host named", () => {
     assert.deepEqual(polled(posted), { change: "demo" });
   });
 });
+
+describe("a card told only where to look", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  it("polls with the folder alone when the host named no change", async () => {
+    const { app, posted, say } = mounted();
+    say({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { folder: "/repo" } } });
+    const call = posted.find((m) => m.method === "tools/call");
+    assert.ok(call, "it polls rather than sitting on the waiting line");
+    assert.deepEqual((call!.params as { arguments?: unknown }).arguments, { folder: "/repo" });
+    say({ jsonrpc: "2.0", id: call!.id, result: { content: [{ type: "text", text: JSON.stringify(healthy()) }] } });
+    await settle();
+    // A later ask names the change the server chose, so the folder stops being asked to guess again.
+    app.handlers.click?.({ target: { closest: (sel: string) => (sel === "#manual" ? {} : null) } });
+    const next = posted.filter((m) => m.method === "tools/call").at(-1);
+    assert.deepEqual((next!.params as { arguments?: unknown }).arguments, { change: "demo", folder: "/repo" });
+  });
+
+  it("offers the changes beside it, and a pick re-polls with the one chosen", async () => {
+    const { app, posted, say } = mounted();
+    say({ jsonrpc: "2.0", method: "ui/notifications/tool-input", params: { arguments: { change: "demo" } } });
+    const first = posted.find((m) => m.method === "tools/call")!;
+    say({ jsonrpc: "2.0", id: first.id,
+          result: { content: [{ type: "text", text: JSON.stringify(healthy({ others: ["add-other"] })) }] } });
+    await settle();
+    assert.match(app.innerHTML, /data-pick="0"/, "the other change is offered");
+    assert.match(app.innerHTML, /add-other/, "by the name the person knows it by");
+
+    // Both halves of what a real click carries: the handler looks up for #manual before reading the attribute.
+    app.handlers.click?.({ target: { closest: () => null,
+                                     getAttribute: (attr: string) => (attr === "data-pick" ? "0" : null) } });
+    const last = posted.filter((m) => m.method === "tools/call").at(-1);
+    assert.deepEqual((last!.params as { arguments?: unknown }).arguments,
+                     { change: "add-other" }, "picking it asks for that change");
+  });
+});

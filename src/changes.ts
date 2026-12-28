@@ -1,9 +1,9 @@
 /**
  * The changes a registered root offers, and which one to offer first.
  *
- * A tool listing is answered per request, so this is read from the filesystem each time a picker
- * opens rather than fixed when the process started: the choices it shows are the changes that
- * exist when the menu is drawn, not the ones that existed when the server was launched.
+ * This is read from the filesystem when a call arrives rather than fixed when the process started,
+ * because a listing cannot know which folder a conversation means: the choices are the changes
+ * that exist where the call pointed, not where the server was launched.
  *
  * Most recently written first. "The change in flight" is overwhelmingly the one whose tasks.md was
  * last touched, which makes it the honest default for a form field — and it is a default the person

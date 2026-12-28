@@ -43,12 +43,38 @@ describe("app surface", () => {
     assert.equal(spec.properties?.change?.enum, undefined, "no changes are offered as choices");
     assert.equal(spec.properties?.change?.default, undefined, "and none is preselected");
     assert.equal(spec.properties?.folder?.["x-conversation"], "folder", "the folder is marked as the conversation's");
-    assert.deepEqual(spec.required, ["change"], "only the change is asked for");
+    assert.deepEqual(spec.required ?? [], [], "and nothing is required: the folder answers for the change");
     assert.doesNotMatch(
       JSON.stringify(spec.properties?.change),
       /path|file|dir|folder/i,
       "the change field holds an id, not a place, so no place is offered under it",
     );
+  });
+
+  it("shows the change written to most recently when none is nominated", async () => {
+    const client = new Client({ name: "test", version: "0.0.0" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([client.connect(a), createServer("").connect(b)]);
+    const mounted = await client.callTool({ name: RENDER_TOOL, arguments: { folder: rootFixture } });
+    const text = (mounted.content as { type: string; text: string }[]).map((c) => c.text).join("\n");
+    assert.match(text, /^\w[\w-]*: \d+\/\d+ tasks done/, "a card mounted without being asked for a word");
+    const carried = mounted.structuredContent as { change?: string; others?: string[] };
+    assert.ok(carried.change, "the change shown is named");
+    assert.ok(Array.isArray(carried.others), "the rest travel with it, so a chooser needs no second call");
+
+    const listed = await client.callTool({ name: "progress_snapshot", arguments: { folder: rootFixture } });
+    const snapshot = JSON.parse((listed.content as { type: string; text: string }[]).map((c) => c.text).join(""));
+    assert.equal(snapshot.change, carried.change, "a poll of the same folder resolves to the same change");
+    assert.deepEqual(snapshot.others, carried.others);
+  });
+
+  it("says where it looked when nowhere holds a change", async () => {
+    const client = new Client({ name: "test", version: "0.0.0" });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([client.connect(a), createServer("").connect(b)]);
+    const result = await client.callTool({ name: RENDER_TOOL, arguments: {} });
+    const text = (result.content as { type: string; text: string }[]).map((c) => c.text).join("\n");
+    assert.match(text, /no change is written under \(no root registered\) yet/, "loud, and naming where it looked");
   });
 
   it("resolves a change against the folder the call carries, not the root it was launched with", async () => {

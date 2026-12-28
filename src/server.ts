@@ -20,6 +20,7 @@ import {
   ListToolsRequestSchema,
   ReadResourceRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
+import { ChangeChoice, defaultChange, listChanges } from "./changes.js";
 import { resolveAndSnapshot } from "./snapshot.js";
 import { renderWidgetHtml } from "./widget.js";
 import {
@@ -32,8 +33,26 @@ import {
 
 const SERVER_NAME = "task-breakdown-tracker";
 
+/** What both tools say when nowhere holds a change to show: loud, once, and naming where it looked. */
+function noChange(folder: string): string {
+  return `task-breakdown-tracker: no change is written under ${folder || "(no root registered)"} yet.`;
+}
+
 /** The human-facing name of the tool that mounts a card. */
 export const RENDER_TOOL = "display_openspec_task_progress";
+
+/**
+ * The change to show when none was nominated, and the rest offered beside it.
+ *
+ * This happens where the folder is already known — in a call, not in a listing — so the choice can be made from the
+ * changes that exist there rather than from the root this process was launched with. Most recently written first is
+ * what `defaultChange` was always for: asking for a word the host was going to be told anyway is not a courtesy.
+ */
+function pick(choices: readonly ChangeChoice[]): { change: string; others: string[] } | null {
+  if (choices.length === 0) return null;
+  const chosen = defaultChange(choices) ?? choices[0].id;
+  return { change: chosen, others: choices.map((c) => c.id).filter((id) => id !== chosen) };
+}
 
 export function createServer(defaultRoot: string): Server {
   const server = new Server(
@@ -108,7 +127,7 @@ export function createServer(defaultRoot: string): Server {
     properties: {
       change: {
         type: "string",
-        description: "A change id such as add-foo, resolved against the root this server was registered with unless another argument names where to look. A location of the form …/openspec/changes/<name> names the change on its own and needs neither.",
+        description: "A change id such as add-foo, resolved against the root this server was registered with unless another argument names where to look. A location of the form …/openspec/changes/<name> names the change on its own and needs neither. With none given, the change written to most recently there is shown and the rest are offered beside it.",
       },
       folder: {
         type: "string",
@@ -116,7 +135,6 @@ export function createServer(defaultRoot: string): Server {
         "x-conversation": "folder",
       },
     },
-    required: ["change"],
   });
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -146,7 +164,17 @@ export function createServer(defaultRoot: string): Server {
     const folder = typeof args.folder === "string" && args.folder.trim() !== "" ? args.folder : defaultRoot;
 
     if (name === RENDER_TOOL) {
-      const resolved = resolveAndSnapshot(change, folder);
+      const choices = listChanges(folder);
+      let nomination = change;
+      if (!nomination) {
+        const chosen = pick(choices);
+        if (!chosen) {
+          return { content: [{ type: "text", text: noChange(folder) }] };
+        }
+        nomination = chosen.change;
+      }
+      const others = choices.map((c) => c.id).filter((id) => id !== nomination);
+      const resolved = resolveAndSnapshot(nomination, folder);
       if (!resolved.ok) {
         // Loud one-line failure; nothing mounted.
         return { content: [{ type: "text", text: resolved.message }] };
@@ -166,20 +194,33 @@ export function createServer(defaultRoot: string): Server {
       return {
         content: [{ type: "text", text: lines.join("\n") }],
         // The same snapshot the view would poll for, so a host that relays the mounting call's
-        // result gives the card something to paint before its first poll lands.
-        structuredContent: s as unknown as Record<string, never>,
+        // result gives the card something to paint before its first poll lands. The others travel with it: a card
+        // that has to ask again to offer a choice has already drawn the wrong thing once.
+        structuredContent: { ...(s as unknown as Record<string, unknown>), others } as unknown as Record<string, never>,
       };
     }
 
     if (name === "progress_snapshot") {
-      const resolved = resolveAndSnapshot(change, folder);
+      const choices = listChanges(folder);
+      let nomination = change;
+      if (!nomination) {
+        const chosen = pick(choices);
+        if (!chosen) {
+          return { content: [{ type: "text", text: JSON.stringify({ error: noChange(folder) }) }], isError: true };
+        }
+        nomination = chosen.change;
+      }
+      const resolved = resolveAndSnapshot(nomination, folder);
       if (!resolved.ok) {
         return { content: [{ type: "text", text: JSON.stringify({ error: resolved.message }) }], isError: true };
       }
-      const s = resolved.snapshot;
+      const carried = {
+        ...(resolved.snapshot as unknown as Record<string, unknown>),
+        others: choices.map((c) => c.id).filter((id) => id !== nomination),
+      };
       return {
-        content: [{ type: "text", text: JSON.stringify(s) }],
-        structuredContent: s as unknown as Record<string, never>,
+        content: [{ type: "text", text: JSON.stringify(carried) }],
+        structuredContent: carried as unknown as Record<string, never>,
       };
     }
 

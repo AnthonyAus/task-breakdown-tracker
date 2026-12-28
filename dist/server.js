@@ -5,12 +5,30 @@ import { McpError, ErrorCode } from "@modelcontextprotocol/sdk/types.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CACHE_SCOPE, SKILLS_EXTENSION, SKILL_ROOT, TTL_MS, loadSkillFile, skillEntry, } from "./skill.js";
 import { CallToolRequestSchema, ListResourceTemplatesRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, } from "@modelcontextprotocol/sdk/types.js";
+import { defaultChange, listChanges } from "./changes.js";
 import { resolveAndSnapshot } from "./snapshot.js";
 import { renderWidgetHtml } from "./widget.js";
 import { APPS_EXTENSION, VIEW_MIME, VIEW_URI, appsExtensionDeclaration, viewMeta, } from "./apps.js";
 const SERVER_NAME = "task-breakdown-tracker";
+/** What both tools say when nowhere holds a change to show: loud, once, and naming where it looked. */
+function noChange(folder) {
+    return `task-breakdown-tracker: no change is written under ${folder || "(no root registered)"} yet.`;
+}
 /** The human-facing name of the tool that mounts a card. */
 export const RENDER_TOOL = "display_openspec_task_progress";
+/**
+ * The change to show when none was nominated, and the rest offered beside it.
+ *
+ * This happens where the folder is already known — in a call, not in a listing — so the choice can be made from the
+ * changes that exist there rather than from the root this process was launched with. Most recently written first is
+ * what `defaultChange` was always for: asking for a word the host was going to be told anyway is not a courtesy.
+ */
+function pick(choices) {
+    if (choices.length === 0)
+        return null;
+    const chosen = defaultChange(choices) ?? choices[0].id;
+    return { change: chosen, others: choices.map((c) => c.id).filter((id) => id !== chosen) };
+}
 export function createServer(defaultRoot) {
     const server = new Server({ name: SERVER_NAME, version: "0.1.0" }, {
         // The Skills extension is declared alongside the resources capability, which the
@@ -77,7 +95,7 @@ export function createServer(defaultRoot) {
         properties: {
             change: {
                 type: "string",
-                description: "A change id such as add-foo, resolved against the root this server was registered with unless another argument names where to look. A location of the form …/openspec/changes/<name> names the change on its own and needs neither.",
+                description: "A change id such as add-foo, resolved against the root this server was registered with unless another argument names where to look. A location of the form …/openspec/changes/<name> names the change on its own and needs neither. With none given, the change written to most recently there is shown and the rest are offered beside it.",
             },
             folder: {
                 type: "string",
@@ -85,7 +103,6 @@ export function createServer(defaultRoot) {
                 "x-conversation": "folder",
             },
         },
-        required: ["change"],
     });
     server.setRequestHandler(ListToolsRequestSchema, async () => ({
         tools: [
@@ -112,7 +129,17 @@ export function createServer(defaultRoot) {
         // knows better than an argument fixed when the process started.
         const folder = typeof args.folder === "string" && args.folder.trim() !== "" ? args.folder : defaultRoot;
         if (name === RENDER_TOOL) {
-            const resolved = resolveAndSnapshot(change, folder);
+            const choices = listChanges(folder);
+            let nomination = change;
+            if (!nomination) {
+                const chosen = pick(choices);
+                if (!chosen) {
+                    return { content: [{ type: "text", text: noChange(folder) }] };
+                }
+                nomination = chosen.change;
+            }
+            const others = choices.map((c) => c.id).filter((id) => id !== nomination);
+            const resolved = resolveAndSnapshot(nomination, folder);
             if (!resolved.ok) {
                 // Loud one-line failure; nothing mounted.
                 return { content: [{ type: "text", text: resolved.message }] };
@@ -135,19 +162,32 @@ export function createServer(defaultRoot) {
             return {
                 content: [{ type: "text", text: lines.join("\n") }],
                 // The same snapshot the view would poll for, so a host that relays the mounting call's
-                // result gives the card something to paint before its first poll lands.
-                structuredContent: s,
+                // result gives the card something to paint before its first poll lands. The others travel with it: a card
+                // that has to ask again to offer a choice has already drawn the wrong thing once.
+                structuredContent: { ...s, others },
             };
         }
         if (name === "progress_snapshot") {
-            const resolved = resolveAndSnapshot(change, folder);
+            const choices = listChanges(folder);
+            let nomination = change;
+            if (!nomination) {
+                const chosen = pick(choices);
+                if (!chosen) {
+                    return { content: [{ type: "text", text: JSON.stringify({ error: noChange(folder) }) }], isError: true };
+                }
+                nomination = chosen.change;
+            }
+            const resolved = resolveAndSnapshot(nomination, folder);
             if (!resolved.ok) {
                 return { content: [{ type: "text", text: JSON.stringify({ error: resolved.message }) }], isError: true };
             }
-            const s = resolved.snapshot;
+            const carried = {
+                ...resolved.snapshot,
+                others: choices.map((c) => c.id).filter((id) => id !== nomination),
+            };
             return {
-                content: [{ type: "text", text: JSON.stringify(s) }],
-                structuredContent: s,
+                content: [{ type: "text", text: JSON.stringify(carried) }],
+                structuredContent: carried,
             };
         }
         throw new McpError(ErrorCode.MethodNotFound, `Unknown tool ${JSON.stringify(name)}.`);
